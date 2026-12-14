@@ -44,7 +44,9 @@ function save(state, patch) {
   // Only signal a context switch after the checkpoint is durable and work is idle.
   if (!state.active && ['select', 'retro', 'done'].includes(state.next) &&
       (patch.result || patch.kickoff?.merged || patch.next === 'done')) {
-    return { compact: true, next: state.next };
+    // The notebook persists across turns. Never copy issue text or a stale cursor into it.
+    const handoff = state.next === 'done' ? null : 'xp-run: read status in this worktree, reconcile with GitHub, resume only an unfinished run.';
+    return { compact: true, next: state.next, handoff };
   }
 }
 

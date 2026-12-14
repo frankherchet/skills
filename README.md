@@ -102,7 +102,17 @@ Requirements live in `docs/requirements.yaml` (JSON Schema validated), so script
 
 Ask for `xp-run` again in the same Git worktree. With Node and Git, it keeps a private [checkpoint](plugins/xp/skills/xp-run/references/checkpoint.md) under the worktree's Git directory, not in the checkout. It rechecks GitHub before continuing. Finish one run before starting a different scope in that worktree.
 
-After kickoff merge, completed or parked issues, completed epics and the final report, the coordinator requests native context compaction or a fresh session where supported. Hosts without either capability continue with short worker replies; a new session can resume manually. The retro uses recorded exceptions and reports token usage only when the host supplies it.
+The retro uses recorded exceptions and reports token usage only when the host supplies it.
+
+### Context management in `xp-run`
+
+XP checkpoints after the kickoff merges, after each completed or parked issue, when an epic finishes and at the final report. Overlapping boundaries count once. The checkpoint is written **before** requesting a context change. XP never requests one in the middle of a build or review.
+
+**OMP (optional, experimental):** open `/settings` → **Context** → **Compaction** → **Notes-backed context windows (experimental)**. The equivalent setting is `compaction.experimentalContextManagement: true`. It is off by default. Enabling it changes OMP's automatic context management for the session, not just XP. XP never changes this setting.
+
+With `context_notes`, `new_context`, `read` and `grep` available, the coordinator saves a one-line pointer to the worktree checkpoint and requests a fresh context window. OMP keeps the notebook, latest request and recent tool calls without generating another summary. The coordinator reads the saved status and checks GitHub before continuing. On completion it clears only its own pointer; the report never starts another run. See the [XP rollover procedure](plugins/xp/skills/xp-run/references/rollover.md) and [OMP context window documentation](https://github.com/can1357/oh-my-pi/blob/main/docs/compaction.md#experimental-notes-backed-context-windows).
+
+**Claude Code, Codex CLI, Copilot CLI and OMP without these tools:** `xp-run` keeps using fresh workers and leaves automatic compaction to the host. It does the same if OMP's notebook already contains unrelated notes or a rollover request fails. A checkpoint does not force `/compact` after each issue. If interrupted, ask `xp-run` to resume in the same worktree.
 
 ## Development
 

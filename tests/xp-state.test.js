@@ -28,8 +28,11 @@ test('kickoff, issues, epic and report compact only after saving an idle continu
   const kickoff = { pr: 31, epics: [8], packets: ['#8-comment'] };
   assert.equal(call('save', { kickoff, next: 'wait' }), undefined);
   assert.deepEqual(call('status').kickoff, kickoff);
-  const select = { compact: true, next: 'select' };
-  assert.deepEqual(call('save', { kickoff: { ...kickoff, merged: true }, next: 'select', active: null }), select);
+  const select = call('save', { kickoff: { ...kickoff, merged: true }, next: 'select', active: null });
+  assert.equal(select.compact, true);
+  assert.equal(select.next, 'select');
+  assert.match(select.handoff, /xp-run.*status/);
+  assert.doesNotMatch(select.handoff, /org\/repo|milestone:7|#8-comment/);
   const active = { issue: 12, pr: 32, head: 'abc', round: 1 };
   for (const next of ['build', 'review', 'fix', 'merge']) {
     assert.equal(call('save', { active, next }), undefined);
@@ -40,10 +43,11 @@ test('kickoff, issues, epic and report compact only after saving an idle continu
   const closed = { issue: 13, status: 'closed' };
   assert.deepEqual(call('save', { result: closed, next: 'select', active: null }), select);
   const parked = { issue: 14, status: 'parked', reason: 'red default branch repair' };
-  assert.deepEqual(call('save', { result: parked, next: 'retro', active: null }), { compact: true, next: 'retro' });
+  assert.deepEqual(call('save', { result: parked, next: 'retro', active: null }), { ...select, next: 'retro' });
+  assert.equal(call('status').next, 'retro');
   const gates = ['#14-comment', 'milestone:7', '#8-retro'];
   call('save', { next: 'report', gates, retro: '#8-retro' });
-  assert.deepEqual(call('save', { next: 'done' }), { compact: true, next: 'done' });
+  assert.deepEqual(call('save', { next: 'done' }), { compact: true, next: 'done', handoff: null });
   assert.deepEqual(call('report').results, [merged, closed, parked]);
   assert.deepEqual(call('report').gates, gates);
   assert.equal(call('status').results, undefined);

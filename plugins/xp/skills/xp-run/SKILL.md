@@ -2,7 +2,7 @@
 name: xp-run
 description: Run or resume the xp loop unattended. One kickoff for an epic or milestone, fresh workers for each issue, checkpoints and context compaction between issues, then one run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog".
 metadata:
-  version: "0.5.0"
+  version: "0.5.1"
   source: frankherchet/skills
 ---
 
@@ -38,6 +38,8 @@ Use fresh subagents, sequentially in the same worktree. Give each only its role,
 
 ## Context boundaries
 
-After a merged kickoff, every completed or parked issue, each completed epic and the milestone/run report before another scope, **checkpoint first, then compact**. Coalesce coincident boundaries. Finish cleanup and persist release/decision references first. Never compact during a build, fix, review loop or pending write.
+After a merged kickoff, a completed or parked issue, a completed epic or the final report, **checkpoint first**. Coalesce coincident boundaries. Finish cleanup and persist decision/release references before `save`. Only the coordinator handles `compact:true`, once per boundary. Never request a switch mid-build, during review/fix, while waiting for approval or after a failed write.
 
-On `compact:true` invoke the host's native compact/compress operation when callable, retaining only “Resume `xp-run` in this worktree; read `status`, reconcile, continue.” Otherwise hand off to a fresh continuation session with that instruction if supported, then stop the old loop. Never type a slash command into a shell or assume printing it resets context. If neither mechanism exists, continue with fresh workers and short replies, report the limitation, and use the checkpoint on the next session. For `next:done`, deliver the report first, then compact before another scope; never auto-start a new run.
+- **OMP:** when `context_notes`, `new_context`, `read` and `grep` are all available, follow [notes-backed rollover](references/rollover.md). For an unfinished run save only `handoff` in the notebook, then request `new_context` separately. On `done`, clear only the XP pointer and deliver the report first.
+- **Fallback:** without these tools (including ordinary Claude Code, Codex CLI and Copilot CLI sessions), leave native automatic compaction to the host. Continue with short replies and fresh workers. If the host explicitly exposes a callable compaction or continuation API, pass only `handoff`; never simulate `/compact` with text or shell commands. Report when no per-issue switch was possible.
+- **After any switch:** reload this skill and run `status` in the same worktree. Reconcile before resuming the saved step. Do not replay a retained signal or reconstruct the run from chat. Missing or finished state never starts a run automatically. For `next:done`, deliver the report before switching; `handoff:null` means no continuation.
