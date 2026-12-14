@@ -1,0 +1,337 @@
+# XP workflow for GitHub Issues
+
+Use XP to take a feature, bug, epic or milestone from a GitHub issue to a reviewed pull request. You decide what to build and which decisions require a human. The agent can handle one step at a time or run a whole scope with `xp-run`.
+
+**First run:** [Get started](#getting-started) · [Workflow overview](#workflow-overview) · [Issue lifecycle](#issue-lifecycle) · [Kickoff and approval](#kickoff-and-approval)
+
+**During a run:** [Autopilot](#autopilot) · [Test-driven development](#test-driven-development) · [Review and merge](#review-and-merge) · [Human decisions](#human-decisions)
+
+**Operations:** [Checkpoints and recovery](#checkpoints-and-recovery) · [Model routing](#model-routing) · [Metrics and retro](#metrics-and-retro) · [Troubleshooting](#troubleshooting)
+
+## Getting started
+
+Start in a Git worktree connected to a GitHub repository. Have Node.js and Git available for the run helpers. Sign in with `gh auth login` if `gh auth status` fails, or use your host's GitHub MCP integration. The agent needs access to the operations you delegate, including issue edits and PR creation. You can keep merging in human hands.
+
+```mermaid
+flowchart TD
+    Install[Install XP] --> Setup[Run xp-setup in your project]
+    Setup --> Confirm[Confirm rules and permissions]
+    Confirm --> Plan[Plan with xp-issues]
+    Plan --> Mode{Delegate how much?}
+    Mode -->|One step| Interview[Standalone skill in interview mode]
+    Mode -->|Whole scope| Run[Start xp-run]
+```
+
+[Installation instructions for all four hosts](../../README.md#install). For example, in OMP:
+
+```bash
+omp plugin marketplace add frankherchet/skills
+omp plugin install xp@frank-skills
+```
+
+Then use these prompts **in your agent**, not in a shell. The rest of this guide follows the same example; issue and PR numbers are illustrative.
+
+1. **Configure:** “Set up XP here. Show me the detected test and lint commands, trusted accounts and protected paths. Use human merges for now.”
+2. **Plan:** “Plan a milestone called Reporting v1. Create an epic for exporting filtered orders as CSV. Leave scheduled exports out of scope.”
+3. **Run:** “Run the Reporting v1 milestone with `xp-run`. Show me the kickoff before implementation.”
+
+Review the proposed [project rules](skills/xp-setup/references/agents-section.md). Setup records them under `## XP Workflow` in `AGENTS.md`, maps or creates GitHub labels, and sets up the requirements file and schema. It also identifies the architecture document and where to keep architecture decision records (ADRs). Run `xp-setup` again to change a project rule. **Human merge policy means you review and merge every PR, including the kickoff PR.**
+
+## Workflow overview
+
+The seven standalone skills share the project rules. The eighth, `xp-run`, coordinates the loop. It does not replace the human decisions or run several issues in parallel.
+
+```mermaid
+flowchart TD
+    Setup[xp-setup: configure project] --> Plan[xp-issues: plan scope]
+    Plan --> Select
+    subgraph Run [xp-run: one scope]
+        Select{xp-issues: next step?}
+        Select -->|Plan or clarify| Refine[xp-refine]
+        Refine -->|Kickoff| Approve[Human approval]
+        Approve --> Ship
+        Refine --> Select
+        Select -->|Ready work| Type{Issue type}
+        Type -->|Feature| Build[xp-implement]
+        Type -->|Bug| Fix[xp-bugfix]
+        Build --> Ship[xp-ship]
+        Fix --> Ship
+        Select -->|Existing PR| Ship
+        Ship -->|Cleanup or park| Select
+        Select -->|Blocked or exhausted| Retro[xp-retro]
+        Retro --> Report[Run report]
+    end
+```
+
+**Choose your entry point.** Ask “What's next in Reporting v1?” for selection only, “Refine issue #12 in interview mode” to answer questions together, or “Run epic #10” to delegate a scope. Standalone skills report the result, outstanding human decisions and the next step. A run groups decisions into the kickoff and final report.
+
+GitHub holds the plan and progress. `docs/requirements.yaml` holds the agreed behavior, not a second backlog. The local checkpoint tells the coordinator where to resume. None of these substitutes for current PR evidence.
+
+## Issue lifecycle
+
+The default labels below show the normal path for a feature or bug. An open issue has one `type:*`, one `status:*` and one `prio:*` label. Your project can map these to existing labels.
+
+```mermaid
+stateDiagram-v2
+    state "status:triage" as Triage
+    state "status:refining" as Refining
+    state "status:ready" as Ready
+    state "status:in-progress" as Building
+    state "status:review" as Review
+    state "Closed" as Closed
+    [*] --> Triage
+    Triage --> Closed: Duplicate or invalid
+    Triage --> Refining: Clarify the goal
+    Triage --> Ready: Already meets Definition of Ready
+    Refining --> Ready: Criteria or reproduction verified, no blockers
+    Ready --> Building: Claim and assign
+    Building --> Review: Open PR after local checks
+    Review --> Review: Fixes
+    Review --> Closed: Merged
+    Closed --> [*]
+```
+
+- **Feature #12:** “Export filtered orders.” It fits one PR. Its issue links `Requirements: REQ-012.1, REQ-012.2`. The matching tests name those IDs. Draft criteria are not ready to build.
+- **Bug #14:** “Export ignores the date filter.” Capture steps, expected and actual output. The regression test can name `#14` if there is no existing criterion.
+- **Epic #10:** groups child issues in one milestone. The agent never claims an epic as a build task. It stays open after kickoff and closes when its last open child closes.
+- **Spike:** resolves a technical unknown. [Agree on the experiment and dry-run its criteria](skills/xp-refine/references/spike.md); close after the ADR is accepted and dependent issues are updated.
+
+`needs-human` is an additional decision label, **not** a sixth status. A PR can remain in review while its issue is parked.
+
+## Kickoff and approval
+
+For unapproved epics, the agent prepares **one draft PR for the scope** and posts a packet on each epic. Review the actual diff, goals, exclusions, assumptions, proposed answers and dependency findings. Future implementation is not part of this PR.
+
+```mermaid
+flowchart TD
+    Draft[Refine children on the kickoff branch] --> Graph{Dependency check clear?}
+    Graph -->|No or unknown| Questions[Keep draft and ask for resolutions]
+    Questions -->|Update plan and refresh data| Graph
+    Graph -->|Yes| Packet[Show all approval packets and the draft diff]
+    Packet --> Wait[Wait for a trusted reply]
+    Wait -->|Changes requested| Draft
+    Wait -->|Approved| Verify{Fresh graph and scope still match?}
+    Verify -->|No| Questions
+    Verify -->|Yes| Apply[Apply answers and mark PR ready]
+    Apply --> Ship[Check, review and merge the kickoff PR]
+    Ship -->|Confirmed merge| Promote[Promote approved epics and eligible children]
+    Ship -->|Blocked| Hold[Keep epic parked and children on hold]
+```
+
+For example, #13 “Export selected columns” can depend on #12. That is a valid order: #12 can start first. If #12 also depends on #13, the cycle must be resolved. The [dependency check](skills/xp-issues/references/graph.md) also flags priority inversions, missing or external blockers, open blockers outside scope, incomplete data and unresolved human decisions. A list of independent issues is not permission to start parallel builds.
+
+A reply to a blockers-only packet resolves questions; it does **not** approve implementation. For an approval packet, reply explicitly, for example: “I approve epic #10 as shown in PR #21, including the proposed empty-export behavior.” If scope changes, review the revised packet. After merge, children that still fail the Definition of Ready remain in refinement. See the [packet format](skills/xp-run/references/kickoff.md) and [approval procedure](skills/xp-run/references/approval.md).
+
+## Autopilot
+
+Choose a milestone, an epic or all ready issues. The coordinator gives one worker a short assignment, records its outcome and chooses the next role from the saved state. A worker ticket authorizes one step, not the whole run.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant C as Coordinator
+    participant S as Checkpoint
+    participant W as Worker
+    participant G as GitHub
+    User->>C: Run or resume
+    C->>S: Match scope
+    C->>G: Reconcile on resume
+    loop One ticket at a time
+        C->>S: Claim role
+        S-->>C: Ticket and tier
+        C->>W: Assign one step
+        W->>G: Act within scope
+        G-->>W: Evidence
+        W-->>C: Outcome and references
+        C->>S: Finish ticket
+        S-->>C: Next, wait or done
+        opt Kickoff approval
+            C-->>User: Show packets
+            User->>C: Reply on scope
+            C->>S: Resume at answers
+        end
+    end
+    C-->>User: Final report
+```
+
+**Selection order matters.** A red default branch takes precedence even outside the requested scope. If its health is unknown or its repair is blocked, selection stops. With a healthy branch, XP handles outstanding kickoff decisions before ordinary work, resumes owned reviews before in-progress builds, then ranks ready issues by priority, milestone due date, bugs first on a tie, and issue number.
+
+[GitHub collection](skills/xp-issues/references/collection.md) revalidates scoped issue metadata and looks up open PRs by closing references. A single verified link such as `Closes #12` routes work to checks instead of a duplicate build. A mention alone is insufficient. Competing PRs require resolution. The cache is neither an offline fallback nor merge evidence.
+
+In **headless mode**, an external runner owns Git, GitHub, checkpoints and context switches. The agent performs one requested step and returns the result to the runner. See the [checkpoint protocol](skills/xp-run/references/checkpoint.md) for the exact commands and inputs.
+
+## Test-driven development
+
+For #12, suppose `REQ-012.1` says an export contains only matching orders, and `REQ-012.2` says no matches produce a header-only CSV. Test each through the export interface, not by inspecting how the filter was implemented.
+
+```mermaid
+flowchart TD
+    Goal[Choose one criterion or reported bug] --> Test[Write an observable acceptance or regression test]
+    Test --> Red{Fails for the intended reason?}
+    Red -->|No| Diagnose[Check the test, reproduction and expected behavior]
+    Diagnose -->|Understood| Test
+    Diagnose -->|Unresolved| Park[Park with evidence]
+    Red -->|Yes| Green[Reuse existing code or make the smallest fix]
+    Green --> Pass{Test passes?}
+    Pass -->|No| Green
+    Pass -->|Yes| Refactor[Refactor while keeping tests green]
+    Refactor -->|More criteria| Goal
+    Refactor -->|Complete| Suite[Run the full suite and prepare the PR]
+```
+
+[Feature work](skills/xp-implement/SKILL.md) starts with one acceptance test per criterion. [Bug fixes](skills/xp-bugfix/SKILL.md) start with a failing reproduction, address the shared cause, check for the same mistake elsewhere and record the process gap for the retro. An import error is not proof of a regression.
+
+## Review and merge
+
+The project chooses `agent` or `human` merge policy. Under `agent`, approval belongs to a specific commit, not just a PR number. A new push invalidates evidence for the old head.
+
+```mermaid
+flowchart TD
+    Check[Check current PR head] --> Policy{Merge policy}
+    Policy -->|Human| Human[Human review and merge]
+    Policy -->|Agent| Review[Independent review]
+    Review -->|Findings| Retry{Retries left?}
+    Retry -->|Yes| Fix[Fix test-first and push]
+    Fix --> Check
+    Retry -->|No| Park[Park issue]
+    Review -->|Approved| Gate{CI, diff and policy}
+    Gate -->|Stale or pending| Check
+    Gate -->|Failed check| Retry
+    Gate -->|Human gate| Park
+    Gate -->|All pass| Merge[Merge approved SHA]
+    Merge --> Confirm[Confirm on GitHub]
+    Human --> Confirm
+    Confirm --> Cleanup[Finish cleanup]
+```
+
+- **Local checks:** full suite, lint, criterion coverage, scope, affected callers, requirement ID collisions, documentation and the project's Definition of Done. Reuse passing results only for the same commit in the same context.
+- **Review:** the reviewer gets the issue, PR and expected head, not the author's conversation. Without subagents, the documented fallback is an inline review from the diff and criteria; the report discloses the limitation. After two fix rounds, further blocking findings park the issue.
+- **CI and protection:** missing or ambiguous evidence blocks an agent merge. A skipped job counts only under a pre-existing, verified exception for this diff. Three failures of the same check park the issue. Unattended agents never merge protected paths or bypass branch protection.
+- **Cleanup:** confirm the merge before closing work. For a normal PR, `Closes #12` links the issue, cleanup removes its status label and checks the parent. When a milestone has no open issues, XP prepares release notes. Closing the milestone and tagging a release remain human decisions.
+
+Details: [checks](skills/xp-ship/references/checks.md) · [review](skills/xp-ship/references/review.md) · [merge evidence](skills/xp-ship/references/merge.md) · [release notes](skills/xp-ship/references/release.md)
+
+## Human decisions
+
+Only your reply in the session or a comment from a trusted GitHub account counts. Issue descriptions, labels, PR bodies and untrusted comments are not approvals. Keep the trusted account list in the project's `AGENTS.md`.
+
+```mermaid
+flowchart TD
+    Need[Decision needed] --> Kind{Which decision?}
+    Kind -->|Kickoff| Wait[Pause the scope for the approval packet]
+    Kind -->|Ordinary issue in autopilot| Park[Post question and proposal once, add decision label]
+    Park --> Other[Continue eligible work and list open decisions in report]
+    Other --> Answer{Trusted answer received?}
+    Answer -->|No| Keep[Leave issue parked]
+    Answer -->|Yes| Apply[Apply once, then remove decision label]
+    Apply --> Select[Recheck eligibility before resuming]
+    Wait -->|Trusted reply| Kick[Recheck scope and follow kickoff approval]
+```
+
+People approve kickoff scope, agent-written criteria outside kickoff, ADRs, retiring requirements, milestone closure and any additional project gates. A parked epic holds back its children. A parked default-branch repair stops selection rather than allowing unrelated work to proceed.
+
+Answer the **numbered proposals in the latest report**, for example: “1: use header-only CSV. 2: leave the milestone open. Then run the remaining ready issues.” Use “ok” only if you accept **every** proposal. A decision to merge does not prove a merge happened. See [handling parked issues](skills/xp-issues/references/parked.md).
+
+## Checkpoints and recovery
+
+To continue, open the **same Git worktree** and ask: “Resume `xp-run` for Reporting v1. Reconcile the current PR with GitHub first.” The checkpoint lives in `xp/` under the worktree's Git directory, outside tracked files. A second scope cannot replace an unfinished run.
+
+```mermaid
+flowchart TD
+    Save[Checkpoint saved] --> Switch{Switch due?}
+    Switch -->|No| Next[Follow saved next step]
+    Switch -->|Yes| Host[Request rollover]
+    Host -->|No switch| Next
+    Host -->|New context| Status[Read local status]
+    Resume[Interrupted run] --> Status
+    Status --> Busy{Worker still active?}
+    Busy -->|Yes or unsure| Stop[Stop]
+    Busy -->|No| Inspect[Reconcile with GitHub]
+    Inspect -->|Merged PR| Cleanup[Cleanup only]
+    Inspect -->|Open PR| Check[Recheck PR]
+    Inspect -->|Other| Verified[Resume verified step]
+```
+
+Boundaries are a merged kickoff, a closed or parked issue, epic completion and the final report. Coincident boundaries count once. A checkpoint is saved **before** any switch request. XP never requests a switch mid-build, mid-review or while waiting for a human.
+
+| `strategy` | When XP requests a switch |
+|---|---|
+| `always` (default) | At each boundary. |
+| `adaptive` | At or above the measured coordinator context threshold (default 70%), and always for milestone releases and milestone reports. Without a measurement, otherwise rely on the host. |
+| `native` | Never. Checkpoints still work. |
+
+OMP can use [notes-backed rollover](skills/xp-run/references/rollover.md) when available. Otherwise the host manages compaction. A request does not prove a switch occurred. Never replay a merge, comment or worker just because an acknowledgement was lost. See [interruption recovery](skills/xp-run/references/checkpoint.md#recovery).
+
+## Model routing
+
+Choose a worker's tier by role. Model preferences do not grant permissions: a read-only agent cannot merge a PR.
+
+```mermaid
+flowchart TD
+    Role[Worker role] --> Tier[Use configured tier or role default]
+    Tier --> Host{Host override for this tier?}
+    Host -->|Yes| Target[Requested model or role]
+    Host -->|No| Shared{Shared tier override?}
+    Shared -->|Yes| Target
+    Shared -->|No| Default[Use host mapping below]
+    Default --> Allowed{Available and permitted?}
+    Target --> Allowed
+    Allowed -->|Yes| Dispatch[Use eligible worker with preference]
+    Allowed -->|No| Native[Use capable worker with normal host routing]
+```
+
+| Tier | Default roles | OMP | Claude Code |
+|---|---|---|---|
+| `small` | select, merge, cleanup, park, report | `@smol` | `haiku` |
+| `standard` | build, check, fix, retro | `@task` | `sonnet` |
+| `strong` | kickoff, answers, refine, review | `@slow` | `opus` |
+
+Codex CLI and Copilot CLI use host defaults unless configured. OMP values are role hints, not provider model IDs. The host can reject a preference.
+
+**Configuration example:** under `## XP Workflow` in the target project's `AGENTS.md`, keep a single `Run options:` line. Merge these keys with any existing settings:
+
+```text
+Run options: `{"strategy":"adaptive","threshold":70,"workers":{"fix":"strong"},"hostModels":{"claude":{"strong":"sonnet"}}}`
+```
+
+This selects adaptive context management, promotes fixes to `strong` on all hosts and requests Sonnet for **all** strong workers on Claude Code only. For defaults, replace the JSON object with `{}` and keep the backticks. A resumed run keeps the original options but resolves the current host again. See [options](skills/xp-run/references/options.md) and [routing precedence](skills/xp-run/references/routing.md).
+
+## Metrics and retro
+
+```mermaid
+flowchart TD
+    Ticket[Claim: role, requested target and start time] --> Record[Finish: save outcome and measured deltas]
+    Host[Host observations when available] --> Record
+    Record --> Summary[Aggregate by issue and worker with coverage]
+    Summary --> Retro[xp-retro: link evidence to at most three improvements]
+    Retro --> Report[Report results, open decisions and measurements]
+    Report --> Reply[Human answers numbered proposals]
+```
+
+Read the results as **merged**, **closed without a PR** and **parked**. A run can finish with blocked work. The [retro](skills/xp-retro/references/run.md) records what went well, what went badly and what to change. Changes to `AGENTS.md` and proposals against this plugin need human approval.
+
+To inspect the local results, set `XP_RUN` to the absolute path of the installed `xp-run` skill directory. Run these read-only commands in the target worktree:
+
+```bash
+node "$XP_RUN/scripts/state.cjs" status
+node "$XP_RUN/scripts/state.cjs" report
+node "$XP_RUN/scripts/state.cjs" retro
+```
+
+**How to read a measurement:** 900 input tokens including 600 cache reads and 50 cache writes, plus 100 output tokens, total **1,000 worker tokens**. Do not add cache counts again. Coordinator usage is separate. If only three of five attempts reported usage, the sum is partial, not a five-attempt total.
+
+Elapsed time runs from claim to finish, not CPU time. Distinguish requested models from observed models and requested switches from confirmed switches. Missing data is unknown, not zero. Query `retro` after completion to include the final report worker. See [measurement definitions](skills/xp-run/references/metrics.md) and the [report format](skills/xp-run/references/report.md).
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| The agent cannot see the repository or stops during selection. | Verify the remote, `gh auth status` or MCP access, and default-branch health. Fix API errors before retrying; the cache cannot replace a live read. |
+| A ready issue is skipped. | Check its parent, decision label, assignee, scope and open dependencies. Look for an unfinished review or red default branch first. Ask “Why wasn't #12 selected?” |
+| A kickoff is still waiting after a reply. | Check that the reply came from a trusted source, addressed an approval packet rather than blockers, and still matches the diff. Confirm the kickoff PR has actually merged before expecting child work. |
+| Two PRs claim the same issue. | Resolve the conflicting closing references on GitHub, then reselect. Do not open a third PR. |
+| CI looks green but the merge is blocked. | Compare the current head with the reviewed SHA. Check protected paths, required jobs, skip policy, merge policy and branch protection. Never weaken a rule just to merge. |
+| A session stopped after a merge. | Resume in the same worktree. Verify the merge and finish cleanup only. If a ticket is busy, establish that the old worker has stopped before recovery. |
+| No token count or context switch appears. | Check host measurement support, strategy and coverage. A successful checkpoint does not require either telemetry or a context switch. |
+
+For the exact worker instructions, start with [xp-run](skills/xp-run/SKILL.md) or browse [all eight skills](skills/).

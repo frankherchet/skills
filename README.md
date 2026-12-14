@@ -7,7 +7,7 @@ Personal skills, plugins and agents that work in **OMP**, **Claude Code**, **Ope
 | Plugin | What it does |
 |---|---|
 | [memento](plugins/memento/skills/memento/SKILL.md) | Agents keep short project memos in `.memento/`. At the start of every new session they get the memo index and are reminded to write memos for anything worth remembering across sessions. |
-| [xp](plugins/xp/skills/) | Issue-driven XP workflow: kickoff approval, autonomous issue-by-issue implementation and independent review, requirements traceability, and a run report. |
+| [xp](plugins/xp/README.md) | Issue-driven XP workflow: kickoff approval, autonomous issue-by-issue implementation and independent review, requirements traceability, and a run report. |
 
 ## Install
 
@@ -77,11 +77,9 @@ This installs just the skills, without session-start hooks. memento still works:
 
 ## xp in short
 
-```
-xp-setup → xp-issues → xp-refine → xp-implement ─┐
-              ↑                    xp-bugfix ────┴→ xp-ship → xp-retro
-              └──────────────── next issue ─────────────────────┘
-```
+[XP user guide](plugins/xp/README.md) · [Workflow diagrams](plugins/xp/README.md#workflow-overview) · [Configuration](plugins/xp/README.md#model-routing) · [Troubleshooting](plugins/xp/README.md#troubleshooting)
+
+Follow a milestone from planning to release, see where a human decides, and learn how to resume an interrupted run.
 
 | Skill | Job |
 |---|---|
