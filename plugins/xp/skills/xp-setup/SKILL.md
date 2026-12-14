@@ -2,7 +2,7 @@
 name: xp-setup
 description: Set up or update a project for the issue-driven XP workflow. Writes the "## XP Workflow" section into AGENTS.md, creates the labels and adds the requirements file. Use for "set up xp", "configure the workflow", or when another xp-* skill finds no "## XP Workflow" section.
 metadata:
-  version: "0.6.1"
+  version: "0.6.2"
   source: frankherchet/skills
 ---
 
@@ -32,7 +32,7 @@ One batch, not ten questions. Work out a proposed answer for every topic from wh
 8. **Architecture:** if the project already describes its architecture (for example in CLAUDE.md or docs), point to that document. Otherwise draft a short overview of components, boundaries and key technologies from the code.
 9. **Existing workflow docs:** if the project describes another workflow for agents, ask whether `## XP Workflow` replaces it. Replaced docs become a short pointer to the section, so agents do not follow two processes.
 10. **Requirements:** file location, and whether to import existing requirements from the README, issues or docs as `draft` entries.
-11. **Run options:** offer the [context strategies and worker model classes](../xp-run/references/options.md). Default `{}` keeps `always` and the standard role mapping. Store overrides as one JSON object on the `Run options:` line; never change global model or host settings.
+11. **Run options:** offer the [context strategies and worker model classes](../xp-run/references/options.md). Default `{}` keeps `always` and [host-specific routing](../xp-run/references/routing.md). Use `hostModels` for preferences that differ between hosts. Store overrides as one JSON object on the `Run options:` line; never change global model or host settings.
 
 ## Write
 

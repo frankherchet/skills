@@ -113,20 +113,38 @@ XP checkpoints after the kickoff merges, after each completed or parked issue, w
 Set `Run options:` in the project's `## XP Workflow` section in AGENTS.md. Existing projects need no change. Example:
 
 ```text
-Run options: `{\"strategy\":\"adaptive\",\"threshold\":70,\"workers\":{\"fix\":\"strong\"}}`
+Run options: `{"strategy":"adaptive","threshold":70,"workers":{"fix":"strong"}}`
 ```
 
 - `always` (default): request a switch at each boundary.
 - `adaptive`: request one at or above the measured context percentage (default 70), and always for milestone releases and milestone reports. Without a measurement, rely on the host between milestones.
 - `native`: checkpoint but leave all context switches to the host.
 
-Worker tiers default to `small` for selection, merge, cleanup, parking and reporting; `standard` for building, checks, fixes and retro; `strong` for kickoff, answers, refinement and review. Projects can override these and map tiers to permitted model IDs. Unsupported overrides inherit the current model. See [run options](plugins/xp/skills/xp-run/references/options.md).
-
 **OMP (optional, experimental):** open `/settings` → **Context** → **Compaction** → **Notes-backed context windows (experimental)**. The equivalent setting is `compaction.experimentalContextManagement: true`. It is off by default. Enabling it changes OMP's automatic context management for the session, not just XP. XP never changes this setting.
 
 With `context_notes`, `new_context`, `read` and `grep` available, the coordinator saves a one-line pointer to the worktree checkpoint and requests a fresh context window. OMP keeps the notebook, latest request and recent tool calls without generating another summary. The coordinator reads the saved status and checks GitHub before continuing. On completion it clears only its own pointer; the report never starts another run. See the [XP rollover procedure](plugins/xp/skills/xp-run/references/rollover.md) and [OMP context window documentation](https://github.com/can1357/oh-my-pi/blob/main/docs/compaction.md#experimental-notes-backed-context-windows).
 
 **Claude Code, Codex CLI, Copilot CLI and OMP without these tools:** `xp-run` keeps using fresh workers and leaves automatic compaction to the host. It does the same if OMP's notebook already contains unrelated notes or a rollover request fails. A checkpoint does not force `/compact` after each issue. If interrupted, ask `xp-run` to resume in the same worktree.
+
+### Worker model routing
+
+`xp-run` reads the [routing reference](plugins/xp/skills/xp-run/references/routing.md) once at startup or resume. One set of skills works across hosts. No agent installation or global configuration change is required.
+
+| Worker tier | Default workers | OMP role | Claude Code alias |
+|---|---|---|---|
+| `small` | select, merge, cleanup, park, report | `@smol` | `haiku` |
+| `standard` | build, check, fix, retro | `@task` | `sonnet` |
+| `strong` | kickoff, answers, refine, review | `@slow` | `opus` |
+
+Codex CLI and Copilot CLI use their normal subagent settings unless configured. OMP roles select suitable agents, not arbitrary models: a read-only scout cannot merge. All preferences depend on available agents, permissions and host policy. If a preference cannot be used, the host chooses the model.
+
+To route fixes as `strong` and request Sonnet for that tier only on Claude Code, set this line under `## XP Workflow` in `AGENTS.md`:
+
+```text
+Run options: `{"workers":{"fix":"strong"},"hostModels":{"claude":{"strong":"sonnet"}}}`
+```
+
+For each tier, `hostModels` (`omp`, `claude`, `codex`, `copilot`) takes precedence over shared `models`, then host defaults. Combine these keys with any [existing run options](plugins/xp/skills/xp-run/references/options.md) in one JSON object. A resumed run keeps its options but resolves the host again.
 
 ## Development
 

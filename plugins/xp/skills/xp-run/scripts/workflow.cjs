@@ -6,6 +6,12 @@ const roles = {
   merge: 'small', cleanup: 'small', park: 'small', retro: 'standard', report: 'small',
 };
 const tiers = new Set(Object.values(roles));
+const hostDefaults = {
+  omp: { small: '@smol', standard: '@task', strong: '@slow' },
+  claude: { small: 'haiku', standard: 'sonnet', strong: 'opus' },
+  codex: {},
+  copilot: {},
+};
 const pointer = 'xp-run: read status in this worktree, reconcile with GitHub, resume only an unfinished run.';
 
 function requireValue(condition, message) {
@@ -14,19 +20,29 @@ function requireValue(condition, message) {
 const number = n => Number.isSafeInteger(n) && n > 0;
 const text = s => typeof s === 'string' && s.trim() !== '';
 
+function validateModels(mapping) {
+  requireValue(mapping && typeof mapping === 'object' && !Array.isArray(mapping), 'Invalid model mapping');
+  for (const [tier, model] of Object.entries(mapping)) {
+    requireValue(tiers.has(tier) && text(model), 'Invalid model mapping');
+  }
+}
+
 function configure(options = {}) {
   requireValue(options && typeof options === 'object' && !Array.isArray(options) &&
-    Object.keys(options).every(key => ['strategy', 'threshold', 'workers', 'models'].includes(key)), 'Invalid run options');
-  const { strategy = 'always', threshold = 70, workers = {}, models = {} } = options;
+    Object.keys(options).every(key => ['strategy', 'threshold', 'workers', 'models', 'hostModels'].includes(key)), 'Invalid run options');
+  const { strategy = 'always', threshold = 70, workers = {}, models = {}, hostModels = {} } = options;
   requireValue(['always', 'adaptive', 'native'].includes(strategy), 'Unknown context strategy');
   requireValue(Number.isFinite(threshold) && threshold > 0 && threshold <= 100, 'Expected a threshold in (0,100]');
   for (const [worker, tier] of Object.entries(workers)) {
     requireValue(Object.hasOwn(roles, worker) && tiers.has(tier), 'Unknown worker or model class');
   }
-  for (const [tier, model] of Object.entries(models)) {
-    requireValue(tiers.has(tier) && text(model), 'Invalid model mapping');
+  validateModels(models);
+  requireValue(hostModels && typeof hostModels === 'object' && !Array.isArray(hostModels), 'Invalid host models');
+  for (const [host, mapping] of Object.entries(hostModels)) {
+    requireValue(Object.hasOwn(hostDefaults, host), 'Unknown model host');
+    validateModels(mapping);
   }
-  return { strategy, threshold, workers, models };
+  return { strategy, threshold, workers, models, hostModels };
 }
 
 function start(repo, scope, config) {
@@ -42,11 +58,16 @@ function status(state) {
   return { runId, revision, repo, scope, next, active, kickoff, busy: Boolean(ticket) };
 }
 
-function claim(state) {
+function claim(state, host) {
   requireValue(!state.ticket && Object.hasOwn(roles, state.next), 'Worker already claimed or run not dispatchable');
+  requireValue(host === undefined || Object.hasOwn(hostDefaults, host), 'Unknown model host');
+  const { workers, models, hostModels } = state.config;
+  const tier = workers[state.next] ?? roles[state.next];
+  // Resolve at dispatch: a different host can resume the same worktree.
+  const target = hostModels?.[host]?.[tier] ?? models[tier] ?? hostDefaults[host]?.[tier] ?? null;
+  const role = host === 'omp' && target?.startsWith('@');
   state.ticket = randomUUID();
-  const tier = state.config.workers[state.next] ?? roles[state.next];
-  return { ticket: state.ticket, worker: state.next, tier, model: state.config.models[tier] ?? null };
+  return { ticket: state.ticket, worker: state.next, tier, model: role ? null : target, modelRole: role ? target : null };
 }
 
 function record(state, data, recovered) {

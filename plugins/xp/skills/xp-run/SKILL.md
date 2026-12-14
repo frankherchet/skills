@@ -2,7 +2,7 @@
 name: xp-run
 description: Run or resume an unattended XP scope with an approved kickoff, one worker at a time, independent review, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog".
 metadata:
-  version: "0.6.1"
+  version: "0.6.2"
   source: frankherchet/skills
 ---
 
@@ -14,9 +14,11 @@ Orchestrate, don't implement. Use autopilot and `## XP Workflow` in AGENTS.md (`
 
 Run `node "<this skill directory>/scripts/state.cjs" status` in this worktree first. Follow the [checkpoint protocol](references/checkpoint.md). Start only a requested new scope (named epic, milestone or all ready issues) with the project's [run options](references/options.md). For an existing run, verify the scope and reconcile read-only with [GitHub](references/select.md) before resuming. Never replace unfinished work, steal a running ticket or trust a checkpoint as approval. Apply new trusted replies once, using the previous report's numbered gates before starting another run.
 
+Load [worker model routing](references/routing.md) once at startup or resume. Identify this session's host (`omp`, `claude`, `codex` or `copilot`); omit the host argument if unknown. Do not infer the host from the model provider.
+
 ## Dispatch loop
 
-1. `claim <runId> <revision>` before each worker. Stop on conflict. Dispatch **only** the returned role, in this worktree. Request its allowed model or supported tier, otherwise inherit the current model. If no subagents are available follow the same steps inline, apply the inline review rule and disclose this in the report.
+1. `claim <runId> <revision> [host]` before each worker. Stop on conflict. Dispatch **only** the returned worker in this worktree. Use `modelRole` for OMP agent selection or `model` as supported by the host. If unavailable or disallowed, omit the override. Without subagents follow the same steps inline, apply the inline review rule and disclose this in the report.
 2. Give the worker its role instruction below, relevant IDs, required evidence or answers, and the expected outcome format only. Include: “Autopilot. Never ask; park instead. Respect project gates. Return a short JSON route with any failed checks, decisions, scope changes or gaps as evidence references. Do not write the checkpoint.” Resolve paths relative to this skill. Load only the reference for that role. Never hand a reviewer the author's context.
 3. Coordinator only: send the verified [outcome](references/checkpoint.md) and measured usage to `finish <runId> <ticket>`. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together and stop until trusted approval. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
 

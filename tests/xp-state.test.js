@@ -22,7 +22,7 @@ function run(t, config = {}, scope = 'milestone:7') {
   const call = (command, args, data) => checkpoint(dir, command, args, data);
   const { runId } = call('start', ['org/repo', scope, JSON.stringify(config)]);
   const status = () => call('status');
-  const claim = () => call('claim', [runId, String(status().revision)]);
+  const claim = host => call('claim', [runId, String(status().revision), host]);
   const finish = (ticket, data) => call('finish', [runId, ticket], data);
   const recover = data => call('recover', [runId, String(status().revision)], data);
   function step(worker, data) {
@@ -198,6 +198,58 @@ test('model mapping is role-specific and missing model IDs allow host inheritanc
   assert.throws(() => run(t, { threshold: 101 }), /threshold/);
 });
 
+test('OMP routes by agent role, Claude by Agent alias, never by a shared provider ID', t => {
+  for (const [host, targets] of [['omp', ['@smol', '@task', '@slow']], ['claude', ['haiku', 'sonnet', 'opus']]]) {
+    const r = run(t);
+    const select = r.claim(host);
+    r.finish(select.ticket, { route: 'build', issue: 1 });
+    const build = r.claim(host);
+    r.finish(build.ticket, { route: 'checked', pr: 2, head });
+    const review = r.claim(host);
+    const claims = [select, build, review];
+    assert.deepEqual(claims.map(c => c.modelRole), host === 'omp' ? targets : [null, null, null]);
+    assert.deepEqual(claims.map(c => c.model), host === 'claude' ? targets : [null, null, null]);
+  }
+});
+
+test('host overrides follow worker tiers across resumes without leaking into other hosts', t => {
+  const r = run(t, {
+    workers: { build: 'strong' }, models: { strong: 'shared' },
+    hostModels: { codex: { strong: 'code-model' }, copilot: { strong: 'review-model' }, omp: { small: '@fast' } },
+  });
+  const select = r.claim('omp');
+  assert.equal(select.modelRole, '@fast');
+  r.finish(select.ticket, { route: 'build', issue: 3 });
+  const build = r.claim('codex');
+  assert.equal(build.model, 'code-model');
+  r.finish(build.ticket, { route: 'checked', head, pr: 10 });
+  const review = r.claim('copilot');
+  assert.equal(review.model, 'review-model');
+  r.finish(review.ticket, { route: 'fix', findings: '#10-review', head });
+  const fix = r.claim('omp');
+  assert.equal(fix.modelRole, '@task');
+  r.finish(fix.ticket, { route: 'checked', head, pr: 10 });
+  const retry = r.claim('codex');
+  assert.equal(retry.model, 'code-model');
+  r.finish(retry.ticket, { route: 'approve', head });
+  assert.equal(r.claim('claude').model, 'haiku');
+});
+
+test('host routing respects explicit models and leaves unconfigured hosts to their own defaults', t => {
+  for (const host of ['codex', 'copilot', undefined]) {
+    const claim = run(t).claim(host);
+    assert.equal(claim.model, null);
+    assert.equal(claim.modelRole, null);
+  }
+  const r = run(t, { models: { small: 'provider/model:high' } });
+  assert.throws(() => r.claim('unknown'), /Unknown model host/);
+  const preferred = r.claim('omp');
+  assert.equal(preferred.model, 'provider/model:high');
+  assert.equal(preferred.modelRole, null);
+  assert.throws(() => run(t, { hostModels: { typo: {} } }), /Unknown model host/);
+  assert.throws(() => run(t, { hostModels: { claude: { small: '' } } }), /Invalid model mapping/);
+});
+
 test('invalid transitions never consume a ticket, skip review, or change the checked PR', t => {
   const r = run(t);
   r.step('select', { route: 'build', issue: 12 });
@@ -247,11 +299,15 @@ test('independent CLI processes cannot both claim a worker in the same worktree'
   assert.equal(cli('status'), null);
   const { runId } = cli('start', 'org/repo', 'ready');
   const competing = () => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [helper, 'claim', runId, '0'], { cwd });
+    const child = spawn(process.execPath, [helper, 'claim', runId, '0', 'omp'], { cwd });
+    let stdout = '';
+    child.stdout.on('data', chunk => { stdout += chunk; });
     child.once('error', reject);
-    child.once('close', resolve);
+    child.once('close', code => resolve({ code, stdout }));
   });
-  assert.deepEqual((await Promise.all([competing(), competing()])).sort(), [0, 1]);
+  const results = await Promise.all([competing(), competing()]);
+  assert.deepEqual(results.map(r => r.code).sort(), [0, 1]);
+  assert.equal(JSON.parse(results.find(r => !r.code).stdout).modelRole, '@smol');
   assert.equal(cli('status').busy, true);
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }), '');
   assert.throws(() => checkpoint(path.join(root, 'metadata', 'xp'), 'start', ['org/repo', 'ready']), /Unfinished run/);

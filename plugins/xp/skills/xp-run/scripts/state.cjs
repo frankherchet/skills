@@ -21,11 +21,11 @@ function checkpoint(dir, command, args = [], input = {}) {
   fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
   try {
     let state = read();
-    const [first, second, options] = args;
+    const [first, second, third] = args;
     let result;
     if (command === 'start') {
       if (state && state.next !== 'done') throw new Error('Unfinished run; resume it first');
-      const fresh = workflow.start(first, second, options && JSON.parse(options));
+      const fresh = workflow.start(first, second, third && JSON.parse(third));
       if (state) {
         // Keep completed reports and numbered decisions accessible across runs.
         const archive = path.join(dir, `${state.runId ?? 'previous'}.json`);
@@ -47,7 +47,7 @@ function checkpoint(dir, command, args = [], input = {}) {
         result = workflow.finish(state, second, input);
       } else {
         if (String(state.revision) !== second) throw new Error('Stale checkpoint revision');
-        if (command === 'claim') result = workflow.claim(state);
+        if (command === 'claim') result = workflow.claim(state, third);
         else if (command === 'recover') result = workflow.recover(state, input);
         else throw new Error('Expected start, status, claim, finish, recover, report, retro or adopt');
       }
