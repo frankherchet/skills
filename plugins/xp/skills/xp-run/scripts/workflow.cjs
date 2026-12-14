@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const { measurement, summarize } = require('./metrics.cjs');
 
 const roles = {
   select: 'small', kickoff: 'strong', answers: 'strong', refine: 'strong',
@@ -67,14 +68,17 @@ function claim(state, host) {
   const target = hostModels?.[host]?.[tier] ?? models[tier] ?? hostDefaults[host]?.[tier] ?? null;
   const role = host === 'omp' && target?.startsWith('@');
   state.ticket = randomUUID();
+  state.dispatch = { host, tier, requested: target, startedAt: Date.now() };
   return { ticket: state.ticket, worker: state.next, tier, model: role ? null : target, modelRole: role ? target : null };
 }
 
 function record(state, data, recovered) {
-  const { tokens, failedChecks, gap, decision, scopeChange, correction } = data;
-  requireValue(tokens === undefined || (Number.isSafeInteger(tokens) && tokens >= 0), 'Invalid measured usage');
+  const { failedChecks, gap, decision, scopeChange, correction } = data;
   const issue = state.active?.issue ?? data.issue ?? undefined;
-  state.events[state.ticket] = { worker: state.next, issue, tokens, failedChecks, gap, decision, scopeChange, correction, recovered: recovered || undefined };
+  if (issue !== undefined) requireValue(number(issue), 'Invalid issue number');
+  const metrics = measurement(state.dispatch, data, recovered);
+  state.events[state.ticket] = { worker: state.next, issue, metrics, failedChecks, gap, decision, scopeChange, correction, recovered: recovered || undefined };
+  delete state.dispatch;
   state.ticket = null;
 }
 
@@ -86,6 +90,7 @@ function boundary(state, data) {
   // Native leaves even milestone maintenance to the host. Unknown usage never invents a measurement.
   const milestone = release || (state.next === 'done' && state.scope.startsWith('milestone:'));
   if (strategy === 'native' || (strategy === 'adaptive' && !milestone && !(contextPercent >= threshold))) return;
+  state.switchRequests = (state.switchRequests ?? 0) + 1;
   return { compact: true, handoff: state.next === 'done' ? null : pointer };
 }
 
@@ -102,6 +107,26 @@ function outcome(state, data) {
   }
   state.next = parked && repair ? 'retro' : 'select';
   return boundary(state, data);
+}
+
+// Evaluate the coordinator's fresh snapshot locally, not an approval flag or cached verdict.
+function checkKickoff(state, input) {
+  const { normalize } = require('../../xp-issues/scripts/issues.cjs');
+  const { graph } = require('../../xp-issues/scripts/graph.cjs');
+  requireValue(input?.repo === state.repo && Array.isArray(input.issues) &&
+    input.issues.every(issue => Array.isArray(issue.dependencies)), 'Missing kickoff dependency snapshot');
+  const scope = input.scope ?? {};
+  if (state.scope.startsWith('milestone:')) {
+    requireValue(String(scope.milestone) === state.scope.slice('milestone:'.length) && scope.issues === undefined, 'Wrong kickoff milestone');
+  } else if (state.scope.startsWith('epic:')) {
+    requireValue(scope.issues?.includes(Number(state.scope.slice('epic:'.length))), 'Wrong kickoff epic');
+  }
+  const normalized = normalize(input, true);
+  const result = graph(normalized);
+  requireValue(result.ok, 'Resolve kickoff dependency findings before approval');
+  const scoped = new Set(result.scoped);
+  const epics = [state.active.issue, ...(state.kickoff?.epics ?? [])];
+  requireValue(epics.every(n => scoped.has(n) && normalized.byNumber.get(n).type === 'epic'), 'Missing kickoff epic');
 }
 
 function transition(state, data) {
@@ -138,7 +163,11 @@ function transition(state, data) {
         state.next = 'wait';
         return;
       }
-      if (state.next === 'answers' && route === 'check') { state.next = 'check'; return; }
+      if (state.next === 'answers' && route === 'check') {
+        checkKickoff(state, data.preflight);
+        state.next = 'check';
+        return;
+      }
       break;
     case 'refine':
       if (route === 'closed') return outcome(state, data);
@@ -237,7 +266,9 @@ function evidence(state) {
   const counts = { merged: 0, parked: 0, closed: 0 };
   for (const result of Object.values(state.results)) counts[result.status]++;
   let measured = 0, total = 0, attempts = 0;
-  for (const { id, worker, issue, tokens, ...facts } of Object.values(state.events)) {
+  const events = Object.values(state.events);
+  for (const { id, worker, issue, tokens: legacy, metrics, ...facts } of events) {
+    const tokens = metrics?.worker?.total ?? legacy;
     attempts++;
     if (worker === 'review' && issue) reviews[issue] = (reviews[issue] || 0) + 1;
     if (Object.keys(facts).length) exceptions.push({ worker, issue, ...facts });
@@ -247,7 +278,8 @@ function evidence(state) {
     byWorker[worker] = (byWorker[worker] || 0) + tokens;
     if (issue) byIssue[issue] = (byIssue[issue] || 0) + tokens;
   }
-  return { counts, reviews, exceptions, usage: { measured, attempts, total, byWorker, byIssue } };
+  return { counts, reviews, exceptions, usage: { measured, attempts, total, byWorker, byIssue },
+    telemetry: summarize(events, state.switchRequests ?? 0) };
 }
 
 module.exports = { start, status, claim, finish, recover, evidence };

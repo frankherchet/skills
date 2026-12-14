@@ -2,7 +2,7 @@
 name: xp-retro
 description: Look back after shipped work. Collects evidence, names what went well and badly, and turns at most three improvements into rules, memos or issues. Use for "retro", "lessons learned", "what can we improve", or after a milestone, epic, run or bugfix shipped.
 metadata:
-  version: "0.6.2"
+  version: "0.7.0"
   source: frankherchet/skills
 ---
 
@@ -20,7 +20,7 @@ Each shipped piece of work should make the next one easier, including the workfl
 
 ## 1. Collect evidence
 
-For an `xp-run`, use the supplied [checkpoint helper](../xp-run/references/checkpoint.md) first. `retro` gives review rounds, exceptions and usage; `report` gives outcomes and evidence links. Group repeated failures, process gaps, decisions, scope changes and corrections. Compare measured tokens by issue and worker type, state the number of measured attempts out of all recorded so far, and label partial totals. Omit usage entirely if none was measured. Never infer costs from transcript size. A later report may include more attempts.
+For an autonomous `xp-run`, follow only the [run retro](references/run.md). For a later review use the [measured counters](../xp-run/references/metrics.md) and checkpoint `report` first. Never infer costs from transcript size.
 
 Use targeted GitHub reads to verify anomalies and fill missing evidence, not a bulk download of all conversations. Outside a run, start with compact metadata. Look for:
 - Issues: `gh issue list --milestone "<title>" --state all --json number,title,labels,createdAt,closedAt` (paginate for large scopes); read relevant comments only on flagged issues

@@ -2,7 +2,7 @@
 name: xp-run
 description: Run or resume an unattended XP scope with an approved kickoff, one worker at a time, independent review, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog".
 metadata:
-  version: "0.6.2"
+  version: "0.7.0"
   source: frankherchet/skills
 ---
 
@@ -20,20 +20,20 @@ Load [worker model routing](references/routing.md) once at startup or resume. Id
 
 1. `claim <runId> <revision> [host]` before each worker. Stop on conflict. Dispatch **only** the returned worker in this worktree. Use `modelRole` for OMP agent selection or `model` as supported by the host. If unavailable or disallowed, omit the override. Without subagents follow the same steps inline, apply the inline review rule and disclose this in the report.
 2. Give the worker its role instruction below, relevant IDs, required evidence or answers, and the expected outcome format only. Include: “Autopilot. Never ask; park instead. Respect project gates. Return a short JSON route with any failed checks, decisions, scope changes or gaps as evidence references. Do not write the checkpoint.” Resolve paths relative to this skill. Load only the reference for that role. Never hand a reviewer the author's context.
-3. Coordinator only: send the verified [outcome](references/checkpoint.md) and measured usage to `finish <runId> <ticket>`. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together and stop until trusted approval. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
+3. Coordinator only: send the verified [outcome](references/checkpoint.md) and [host measurements](references/metrics.md) to `finish <runId> <ticket>`. Add only observed worker and coordinator deltas, actual model, fallback and confirmed switches. For kickoff `answers → check` attach the fresh dependency snapshot. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together and stop until trusted approval. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
 
 | Role | Worker instruction |
 |---|---|
 | select | [Select and reconcile](references/select.md). Default branch first, then unfinished work. |
 | kickoff / answers | [Prepare packets](references/kickoff.md) or [apply trusted answers](references/approval.md). Return the packets alongside the route; save only references. |
-| refine | `xp-refine` on the selected issue or spike. |
+| refine | [Refine one child](../xp-refine/references/child.md); load spike or ID details only as needed. |
 | build | `xp-implement` or `xp-bugfix`, then [checks and PR](../xp-ship/references/checks.md). |
 | check / fix | [Check](../xp-ship/references/checks.md) the existing PR; for fix address verified findings test-first and push. For kickoff use [Approval](references/approval.md). |
 | review | Fresh independent [review](../xp-ship/references/review.md) at the checked head. For kickoff compare with [approved packets](references/approval.md). Map verdict to `approve`, `fix` or `check`. |
 | merge | [Step 4](../xp-ship/references/merge.md) only. Require current independent approval, deterministic evidence check, exact head and branch protection. Never merge protected paths or under human policy. |
 | cleanup | After confirmed merge perform only missing [steps 5–6](../xp-ship/references/merge.md), or [kickoff cleanup](references/approval.md) instead. |
 | park | Post the question, evidence and proposed answer once; add the decision label. Return `parked` and the link. Do not start children of parked epics. |
-| retro | `xp-retro` once for the whole run, using the helper's read-only views. |
+| retro | [Run retro](../xp-retro/references/run.md) once, using the helper's read-only views. |
 | report | [Run report](references/report.md) and ordered gate references. |
 
 ## Context boundaries

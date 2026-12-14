@@ -94,7 +94,7 @@ xp-setup → xp-issues → xp-refine → xp-implement ─┐
 | `xp-ship` | Checks readiness to merge, opens the PR, obtains an independent review for agent merges, verifies CI on the exact PR head (skipped checks only under an explicit project policy), and handles protected paths and release notes |
 | `xp-retro` | Evidence-based look back; up to three improvements become AGENTS.md rules, memos, issues, or issues against these skills |
 
-Standalone skills share the `## XP Workflow` section and hand-over (result, waiting on a human, next skill). During `xp-run`, workers load only the instructions for their role and return short outcomes. The run ends with one report.
+Standalone skills share the `## XP Workflow` section and hand-over (result, waiting on a human, next skill). During `xp-run`, [selection](plugins/xp/skills/xp-run/references/select.md), [child refinement](plugins/xp/skills/xp-refine/references/child.md) and [run retro](plugins/xp/skills/xp-retro/references/run.md) use focused instructions instead of loading the complete standalone skills. Workers return short outcomes. The run ends with one report.
 
 Requirements live in `docs/requirements.yaml` (JSON Schema validated), so scripts can read them. Progress is never stored there: issues link criteria with a `Requirements:` line, and tests name the criterion ID.
 
@@ -105,6 +105,16 @@ Ask for `xp-run` again in the same Git worktree. With Node and Git, it keeps a p
 A run ID, a revision check and one active worker ticket prevent competing dispatches in the same worktree. A ticket cannot be completed twice. If a worker stops after merging, verify the PR on GitHub and resume cleanup, not another merge. Never take over an active worker. See [recovery and upgrades from 0.5](plugins/xp/skills/xp-run/references/checkpoint.md).
 
 The XP skills use dependency-free Node helpers to [rank eligible issues](plugins/xp/skills/xp-issues/SKILL.md#next-issue), [allocate requirement IDs](plugins/xp/skills/xp-refine/SKILL.md), check branch collisions, [evaluate current CI and protected paths](plugins/xp/skills/xp-ship/references/merge.md), and [prepare release notes](plugins/xp/skills/xp-ship/references/release.md). These helpers do not write to GitHub or grant approval. The retro counts outcomes, review rounds and measured token usage by issue and worker, including coverage when measurements are incomplete.
+
+### Selection and kickoff
+
+[Issue collection](plugins/xp/skills/xp-issues/references/collection.md) limits reads to a milestone or explicit issue numbers, plus a red-default-branch repair even outside scope. It revalidates local metadata against GitHub and discovers open PRs via closing references. A single linked PR routes to checks rather than a duplicate build; competing PRs stop selection. Plain mentions do not establish ownership. Verify the winner live before claiming. The cache never provides merge evidence.
+
+Before requesting kickoff approval, [check the dependency graph](plugins/xp/skills/xp-issues/references/graph.md). The packet lists independent ready work, cycles, unknown or out-of-scope blockers, priority inversions and work waiting on human decisions. Resolve findings and recheck after changes. For external runners, the [answers-to-check transition](plugins/xp/skills/xp-run/references/checkpoint.md#kickoff-preflight) now requires a fresh dependency snapshot. Even a clear graph cannot replace approval. Work remains sequential.
+
+### Measuring a run
+
+Run `node <installed-xp-run>/scripts/state.cjs retro` in the worktree to inspect [run measurements](plugins/xp/skills/xp-run/references/metrics.md). XP records claim-to-finish time by issue and worker, model preferences and context switch requests. When the host supplies evidence, the coordinator adds actual model IDs, fallbacks, confirmed switches and separate worker and coordinator input, output and cache counts. Missing measurements stay unknown; compare coverage before comparing totals. These counters stay in the local checkpoint. No host configuration change is needed.
 
 ### Context management in `xp-run`
 

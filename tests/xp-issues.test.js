@@ -37,6 +37,24 @@ test('unfinished review wins, parked work is skipped, blocked unfinished stops',
   assert.equal(select(data).reason, 'unfinished-blocked');
 });
 
+test('linked PRs prevent duplicate builds, but never override blockers or choose between competing PRs', () => {
+  const item = issue(5, 'bug', 'ready', 'p0', { prs: [25] });
+  const data = input([item]);
+  assert.deepEqual(select(data), { route: 'check', issue: 5, pr: 25, reason: 'ready' });
+  item.labels[1] = 'status:review';
+  item.assignees = ['me'];
+  assert.equal(select(data).pr, 25);
+  item.blocked = true;
+  assert.equal(select(data).reason, 'unfinished-blocked');
+  item.blocked = false;
+  data.defaultBranch = { red: true, fixIssue: 5 };
+  assert.deepEqual(select(data), { route: 'check', issue: 5, pr: 25, reason: 'red-default-branch', repair: true });
+  item.prs.push(26);
+  assert.equal(select(data).route, 'end');
+  item.prs = [0];
+  assert.throws(() => select(data), /invalid PRs/);
+});
+
 test('dependencies and scope prevent selecting blocked or unrelated issues', () => {
   const data = input([issue(1, 'bug', 'ready', 'p0', { dependencies: [3] }), issue(2), issue(3, 'feature', 'ready', 'p2', { state: 'closed' })]);
   data.scope = { issues: [1, 2] };

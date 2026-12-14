@@ -11,7 +11,7 @@ Run `node "<installed xp-run>/scripts/state.cjs" <command>` in the target worktr
 
 ## Outcomes
 
-Every reply is a JSON object with `route`. Keep issue/PR numbers numeric. Attach only applicable facts: measured `tokens` (this worker's input + output), `failedChecks`, `gap`, `decision`, `scopeChange` or `correction` (short evidence references). Never estimate usage or pass full transcripts, logs, secrets or approval flags. The coordinator adds `contextPercent` only at a boundary when the host reports current utilization on a 0–100 scale.
+Every reply is a JSON object with `route`. Keep issue/PR numbers numeric. Attach only applicable `failedChecks`, `gap`, `decision`, `scopeChange` or `correction` (short evidence references). Only the coordinator adds [measured deltas](metrics.md) and, at boundaries, host-reported `contextPercent` on a 0–100 scale. Never estimate usage or pass transcripts, raw logs, secrets or approval flags.
 
 | Worker | `finish` input |
 |---|---|
@@ -26,6 +26,16 @@ Every reply is a JSON object with `route`. Keep issue/PR numbers numeric. Attach
 | retro / report | `report` with the retro `link`, then `done` with `gates` (ordered strings containing links and proposal numbers). Use `[]` for none. |
 
 `report` reads outcomes, gate references and the retro link. `retro` aggregates counts, review attempts, exceptions and measured usage. Only the respective workers need these views. Each attempt is recorded once; decisions are retained with their evidence, not overwritten on resume.
+
+## Kickoff preflight
+
+For `answers → check` the coordinator must attach the **input** to the [dependency preflight](../../xp-issues/references/graph.md), not a worker's verdict. Collect it fresh for the correct `repo` with `graph:true`, including the representative epic and all packet epics and children. Use the run's numeric `scope.milestone` alone for a milestone, or `scope.issues` including the epic itself for an epic. Include `dependencies` arrays even when empty. Reconcile plan-only edges first. Keep both JSON files private and outside the checkout. From the worktree, use absolute paths to the outcome, snapshot and installed helper:
+
+```bash
+node -e 'const fs=require("node:fs"), read=p=>JSON.parse(fs.readFileSync(p)); console.log(JSON.stringify({...read(process.argv[1]),preflight:read(process.argv[2])}))' "$outcome" "$snapshot" | node "$helper" finish "$runId" "$ticket"
+```
+
+The helper evaluates the graph without persisting the snapshot. Findings or missing evidence leave the ticket live: keep work gated, reconcile and submit `wait` with follow-up questions if needed. Do not replay actions. Old runs already past answers must recheck the graph before continuing a kickoff. No graph grants approval.
 
 ## Recovery
 

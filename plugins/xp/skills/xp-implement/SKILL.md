@@ -2,7 +2,7 @@
 name: xp-implement
 description: Build a ready feature issue test-first with one acceptance test per criterion, small steps and reuse before new code. Use for "implement issue 12", "build this feature", "TDD this", or a ready type:feature issue.
 metadata:
-  version: "0.6.2"
+  version: "0.7.0"
   source: frankherchet/skills
 ---
 
@@ -15,7 +15,7 @@ Build exactly what the criteria ask for, test first, with as little new code as 
 ## Before you start
 
 1. Follow `## XP Workflow` in `AGENTS.md`. Most hosts have loaded the file already; read it only if the section is not in your context. If the section does not exist, run `xp-setup` first.
-2. Read the issue and its `Requirements:` line, and look those criteria up by ID in the requirements file (do not read the whole file). If the criteria only exist in a refinement block (an issue comment starting with `<!-- xp:refinement -->` from a trusted account), first follow the Requirement IDs procedure in the installed sibling `xp-refine/SKILL.md`, then write them into the requirements file with the allocated IDs and status `accepted`. If the issue does not meet the Definition of Ready, run `xp-refine` on it first (in interview mode, propose it).
+2. Read the issue and its `Requirements:` line, and look those criteria up by ID in the requirements file (do not read the whole file). If the criteria only exist in a refinement block (an issue comment starting with `<!-- xp:refinement -->` from a trusted account), first follow the [Requirement IDs procedure](../xp-refine/references/ids.md), then write them into the requirements file with the allocated IDs and status `accepted`. If the issue does not meet the Definition of Ready, run `xp-refine` on it first (in interview mode, propose it).
 3. Check that the issue is `status:in-progress` and assigned, and work on its branch. `git fetch origin`, then `git switch <n>-<short-slug> && git merge origin/<default>` if `xp-refine` already created the branch, otherwise `git switch -c <n>-<short-slug> origin/<default>`. In headless mode the runner has already prepared the worktree and owns all git and GitHub steps.
 4. Make sure the default branch is green: its latest CI run (`gh run list --branch <default> --limit 1`), or without CI one run of the test command before your first change. If it is red, put the issue back to `status:ready` and fix the default branch first with `xp-bugfix` ("Fix the default branch first" in AGENTS.md).
 5. Read the code the issue touches and follow one real request or call through it. Knowing where a change belongs matters more than how small it is.

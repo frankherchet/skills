@@ -158,7 +158,19 @@ test('kickoff waits for evidence, then follows the same merge gates without clos
   assert.throws(r.claim, /not dispatchable/);
   assert.throws(() => r.recover({ route: 'answers' }), /evidence/);
   r.recover({ route: 'answers', evidence: '#8-human-reply' });
-  r.step('answers', { route: 'check' });
+  const answer = r.claim();
+  const advance = preflight => r.finish(answer.ticket, { route: 'check', preflight });
+  const epic = { number: 8, labels: ['type:epic', 'prio:p1', 'status:refining', 'needs-human'], dependencies: [], milestone: { number: 7 } };
+  const child = { ...issue(1), dependencies: [2], milestone: { number: 7 } };
+  const preflight = { repo: 'org/repo', scope: { milestone: 7 }, issues: [epic, child] };
+  assert.throws(() => advance(), /dependency snapshot/);
+  assert.throws(() => advance({ ...preflight, scope: { milestone: 8 } }), /Wrong kickoff milestone/);
+  assert.throws(() => advance(preflight), /dependency findings/);
+  preflight.issues.push({ ...issue(2), dependencies: [1], milestone: { number: 7 } });
+  assert.throws(() => advance(preflight), /dependency findings/);
+  preflight.issues[2].dependencies = [];
+  assert.throws(() => advance({ ...preflight, issues: preflight.issues.slice(1) }), /Missing kickoff epic/);
+  assert.equal(advance(preflight).next, 'check');
   r.step('check', { route: 'checked', pr: 31, head });
   r.step('review', { route: 'approve', head });
   r.step('merge', { route: 'merged', head });
@@ -167,6 +179,24 @@ test('kickoff waits for evidence, then follows the same merge gates without clos
   assert.doesNotMatch(boundary.handoff, /#8-packet/);
   assert.equal(r.status().kickoff.answer, '#8-human-reply');
   assert.deepEqual(r.call('report').results, []);
+});
+
+test('an epic rechecks the full dependency snapshot before handing off to checks', t => {
+  const r = run(t, {}, 'epic:8');
+  r.step('select', { route: 'answers', pr: 31, issue: 8, kickoff: { epics: [8], packets: ['#8-packet'] } });
+  const { ticket } = r.claim();
+  const preflight = {
+    repo: 'org/repo', scope: { issues: [1] },
+    issues: [{ ...issue(1), dependencies: [] }, { number: 8, labels: ['type:epic', 'prio:p1', 'status:refining'], dependencies: [] }],
+  };
+  const submit = () => r.finish(ticket, { route: 'check', preflight });
+  assert.throws(submit, /Wrong kickoff epic/);
+  preflight.scope.issues.push(8);
+  preflight.issues[0].labels.push('needs-human');
+  assert.throws(submit, /dependency findings/);
+  preflight.issues[0].labels.pop();
+  assert.equal(submit().next, 'check');
+  assert.equal(r.status().kickoff.preflight, undefined);
 });
 
 test('adaptive thresholds use measured context only; native never requests rollover', t => {
@@ -196,6 +226,70 @@ test('model mapping is role-specific and missing model IDs allow host inheritanc
   assert.equal(review.model, 'deep');
   assert.throws(() => run(t, { workers: { build: 'fake' } }), /model class/);
   assert.throws(() => run(t, { threshold: 101 }), /threshold/);
+});
+
+test('separates measured worker/cache and coordinator deltas, actual routing and confirmed rollovers', t => {
+  const r = run(t);
+  const choice = r.claim('omp');
+  const outcome = {
+    route: 'refine', issue: 12, actualModel: 'provider/worker', fallback: true,
+    usage: { input: 90, output: 10, cacheRead: 50, cacheWrite: 5 }, coordinator: { input: 5, output: 2 },
+  };
+  r.finish(choice.ticket, outcome);
+  assert.throws(() => r.finish(choice.ticket, outcome), /Stale/);
+  r.step('refine', { route: 'closed', tokens: 11, coordinator: { total: 0 } });
+  assert.equal(r.call('retro').telemetry.context.confirmed, undefined);
+  const lost = r.claim('claude');
+  r.recover({ route: 'resume', evidence: 'worker stopped', contextSwitches: 1, usage: { input: 3 } });
+  assert.throws(() => r.finish(lost.ticket, { route: 'end' }), /Stale/);
+  const { usage, telemetry, exceptions } = r.call('retro');
+  assert.equal(usage.total, 111);
+  assert.equal(usage.measured, 2);
+  assert.deepEqual(telemetry.worker.input, { total: 93, measured: 2 });
+  assert.equal(telemetry.worker.output.total, 10);
+  assert.equal(telemetry.worker.cacheRead.total, 50);
+  assert.equal(telemetry.worker.cacheWrite.total, 5);
+  assert.deepEqual(telemetry.coordinator.total, { total: 7, measured: 2 });
+  assert.deepEqual(telemetry.context, { requested: 1, confirmed: { total: 1, measured: 1 } });
+  assert.equal(telemetry.durationMs.byIssue[12].measured, 2);
+  assert.equal(telemetry.durationMs.byWorker.select.measured, 1);
+  assert.equal(telemetry.durationMs.byIssue[12].total, telemetry.durationMs.byWorker.select.total + telemetry.durationMs.byWorker.refine.total);
+  assert.deepEqual(telemetry.models[0], { host: 'omp', tier: 'small', requested: '@smol', actualModel: 'provider/worker', attempts: 1, fallbacks: { total: 1, measured: 1 } });
+  assert.equal(telemetry.models[2].requested, 'haiku');
+  assert.equal(telemetry.models[2].actualModel, undefined);
+  assert.equal(telemetry.models[2].fallbacks, undefined);
+  assert.deepEqual(exceptions, [{ worker: 'select', issue: undefined, recovered: true }]);
+});
+
+test('existing 0.6 runs keep measured totals without invented timings or actual models', t => {
+  const r = run(t);
+  const file = path.join(r.dir, 'run-state.json');
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  state.events.previous = { worker: 'select', tokens: 24 };
+  state.ticket = 'old-ticket';
+  fs.writeFileSync(file, JSON.stringify(state));
+  r.finish('old-ticket', { route: 'end', tokens: 2 });
+  const { telemetry, usage } = r.call('retro');
+  assert.deepEqual(telemetry.worker.total, { total: 26, measured: 2 });
+  assert.equal(usage.byWorker.select, 26);
+  assert.deepEqual(telemetry.durationMs.byWorker, {});
+  assert.equal(telemetry.models[0].actualModel, undefined);
+});
+
+test('bad telemetry cannot consume a ticket or double count partial measurements', t => {
+  const r = run(t);
+  const { ticket } = r.claim();
+  for (const invalid of [
+    { usage: { input: -1 } }, { tokens: 5, usage: { input: 5, output: 1 } }, { usage: { input: 2, cacheRead: 3 } },
+    { usage: { total: null } }, { coordinator: { output: 1.5 } }, { coordinator: { raw: 'logs' } },
+    { actualModel: ' ' }, { fallback: 'true' }, { contextSwitches: -1 },
+  ]) assert.throws(() => r.finish(ticket, { route: 'end', ...invalid }), /Invalid|Inconsistent/);
+  r.finish(ticket, { route: 'end', tokens: 0, fallback: false });
+  const result = r.call('retro');
+  assert.equal(result.usage.attempts, 1);
+  assert.deepEqual(result.telemetry.worker.total, { total: 0, measured: 1 });
+  assert.deepEqual(result.telemetry.models[0].fallbacks, { total: 0, measured: 1 });
+  assert.deepEqual(result.exceptions, []);
 });
 
 test('OMP routes by agent role, Claude by Agent alias, never by a shared provider ID', t => {

@@ -2,7 +2,7 @@
 name: xp-issues
 description: Plan and steer work with GitHub Issues. Creates milestones, epics, features, bugs and spikes, triages, reports status, picks up answers to parked questions, and picks and routes the next issue. Use for planning, filing a bug or feature, backlog triage, "what's next" or milestone status.
 metadata:
-  version: "0.6.2"
+  version: "0.7.0"
   source: frankherchet/skills
 ---
 
@@ -61,46 +61,13 @@ gh issue list --milestone "<title>" --state all --json number,title,state,labels
 
 ## Parked issues
 
-An issue under the decision label waits for a human (Human gates in AGENTS.md). Pick up the answers once at the start of a session or run:
-
-1. `gh issue list --label "<decision label>" --json number,title`
-2. For each one, read the comments after the parked question: `gh issue view <n> --comments`. Only a trusted account's comment, or the user's answer in the session, counts.
-3. Apply the answer and remove the decision label:
-   - a kickoff approval: [Approval](../xp-run/references/approval.md) in `xp-run`; when selecting for a run, route it to the answers worker instead of applying it here. Keep the decision label until successful cleanup.
-   - accepted criteria: set those requirements to `accepted` on the issue's branch, then check the Definition of Ready
-   - an answer to a spike's criteria conflict: record the approved amendment in the issue, then resume the [spike](../xp-refine/references/spike.md) at the dry run
-   - an accepted ADR: set its status to `accepted`, update the issues that depend on it and close the spike
-   - anything else: do what the answer says and leave the issue in the status it has
-4. No answer: leave it parked.
+At session start or on new replies, [apply trusted answers](references/parked.md) before selecting work.
 
 ## Next issue
 
-Check the default branch's latest CI run (`gh run list --branch <default> --limit 1`) or run its test command. Resolve the actual decision label and any custom labels from `AGENTS.md`. Identify an existing open p0 bug specifically for a red default branch, if any, and open PRs for your unfinished issues; a p0 bug for an unrelated problem is not the repair issue.
+Follow [Next issue](references/next.md) to check the default branch, scope the [GitHub collection](references/collection.md), rank work and verify the winning issue and PR before claiming. Route `build` to `xp-implement` or `xp-bugfix`, `check` to `xp-ship` and `refine` to `xp-refine`. On `triage` or `repair` use the steps above and reselect. Report the reason for `end`. Use [custom selector input](references/input.md) for nonstandard labels or MCP.
 
-Use the deterministic helper below to select without passing the full issue list through the model. Default-branch repair overrides scope and all ordinary work. A parked or blocked repair stops; do not bypass the human gate. Review work precedes in-progress work, and blocked unfinished work stops rather than allowing a new claim. Parked issues remain excluded until answered. Ready candidates are ordered by priority, milestone due date (undated last), bug before feature or spike on a tie, then issue number. Epics are never built; select a ready child. Unresolved dependencies block. If no ready work exists, triage invalid or triage-labelled issues before refining. An epic becoming ready is still a human gate.
-
-**Helper contract.** Paths below are relative to the installed `skills` directory. Create a local JSON configuration file (do not put archive output into the model context), for example:
-
-```json
-{
-  "repo": "owner/repo",
-  "defaultBranch": {"red": false},
-  "labels": {"decision": "needs-human"},
-  "scope": {"milestone": 12},
-  "overrides": {"42": {"hasPR": true}}
-}
-```
-
-Set `defaultBranch.red` explicitly from the check; if red, include `fixIssue` with the identified repair issue number. Omit `scope` for the whole repository, or use `scope.issues` (an array of issue numbers) and/or `scope.milestone` (number or title). The override marks issue 42 as having an open PR; determine these from GitHub rather than assuming a branch has no PR. Override `hasPR` for every relevant open PR. For nonstandard labels, `labels` can additionally override keys in `type` (`feature`, `bug`, `spike`, `epic`), `status` (`triage`, `refining`, `ready`, `inProgress`, `review`) and `priority` (`p0` through `p3`); unprovided keys use the usual XP label names. All mapped names, including the decision label, must be distinct.
-
-```bash
-node <installed-skills>/xp-issues/scripts/issues.cjs collect config.json > issues.json
-node <installed-skills>/xp-issues/scripts/issues.cjs select issues.json
-```
-
-`collect` uses authenticated `gh api --paginate --slurp` to fetch open issues and their open blocker counts (or the blocked-by lists when counts are absent). It obtains the current user from `gh api user` unless supplied. API errors stop selection. It does not infer PR associations or CI state. Keep intermediate files outside the checkout. `select -` also accepts stdin, including equivalent MCP data: `issues`, `currentUser`, `defaultBranch`, optional `scope` and `labels`. Each issue needs a positive `number` and `labels` (names or objects with `name`); it may include `state`, `milestone` (`number`, `title`, `due_on` or `dueOn`), `assignees` (logins or objects with `login`), `blocked`, `dependencies` (issue numbers) and `hasPR`. Unknown or unresolved dependencies block. Include project-specific blockers and exclude children of parked epics before claiming. Multiple or missing type/status/priority labels route to triage.
-
-The output is one JSON object with lowercase `route`, numeric `issue` or null, and `reason`. Routes: `build` → `xp-implement` or `xp-bugfix` according to type; `check` → `xp-ship`; `refine` → `xp-refine`; `triage` → this skill's triage; `repair` → create or identify the p0 default-branch bug and select again; `end` → stop and report the reason. A routed red-branch fix also has `repair: true`. Unknown default-branch status stops selection. Before claiming a ready issue, confirm its current state, then use `gh issue edit <n> --add-label <in-progress> --remove-label <ready> --add-assignee @me`. Keep the existing human gates and the parked-answer process above.
+Before proposing kickoff approval, run the [dependency preflight](references/graph.md) over the whole proposed scope. Resolve blockers and recheck after changes; never treat `ok` as human consent.
 
 ## Rules
 

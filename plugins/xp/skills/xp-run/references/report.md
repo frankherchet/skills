@@ -14,5 +14,6 @@ Use the `retro` view for outcome counts and measured usage through the last comp
 3. #20 kickoff — proposed: approve (PR #34)
 4. Milestone "v1" is complete, release notes below — proposed: close it
 5. Retro: <exact change to AGENTS.md> — proposed: apply
+**Measurements:** when available, worker tokens (measured/attempts), coordinator tokens separately, elapsed worker time, observed fallbacks and confirmed switches vs requests; mark partial counts
 **Next:** `xp-run` after your answers, or "nothing"
 ```
