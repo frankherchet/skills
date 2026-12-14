@@ -2,7 +2,7 @@
 name: xp-retro
 description: Look back after shipped work. Collects evidence, names what went well and badly, and turns at most three improvements into rules, memos or issues. Use for "retro", "lessons learned", "what can we improve", or after a milestone, epic, run or bugfix shipped.
 metadata:
-  version: "0.4.2"
+  version: "0.5.0"
   source: frankherchet/skills
 ---
 
@@ -20,8 +20,10 @@ Each shipped piece of work should make the next one easier, including the workfl
 
 ## 1. Collect evidence
 
-Facts, not impressions:
-- Issues: `gh issue list --milestone "<title>" --state all --json number,title,labels,createdAt,closedAt,comments`
+For an `xp-run`, use the supplied [checkpoint helper](../xp-run/references/checkpoint.md) first. `retro` gives review rounds, exceptions and usage; `report` gives outcomes and evidence links. Group repeated failures, process gaps, decisions, scope changes and corrections. Compare measured tokens by issue and worker type, state the number of measured attempts out of all recorded so far, and label partial totals. Omit usage entirely if none was measured. Never infer costs from transcript size. A later report may include more attempts.
+
+Use targeted GitHub reads to verify anomalies and fill missing evidence, not a bulk download of all conversations. Outside a run, start with compact metadata. Look for:
+- Issues: `gh issue list --milestone "<title>" --state all --json number,title,labels,createdAt,closedAt` (paginate for large scopes); read relevant comments only on flagged issues
 - PRs: review rounds, requested changes, time from opening to merge (`gh pr list --state merged --search "milestone:\"<title>\""`)
 - Questions under the decision label: what waited, and for how long
 - Reopened issues, bugs found after the merge, scope changes during the work
@@ -57,7 +59,7 @@ In autopilot mode, AGENTS.md edits and skills-repo issues are not applied. Put t
 
 ## 4. Record
 
-Write the three lists and links to the changes in under 20 lines, where the scope lives: a comment on the epic or bug issue, or for a milestone appended to its description (`gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f description="…"`). A run is looked at as a whole: one record, on the epic or milestone the run worked on, or without one on the last issue it closed.
+Write the three lists and links to the changes in under 20 lines, where the scope lives: a comment on the epic or bug issue, or for a milestone appended to its existing description (`gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f description="…"`). A run gets one record, on its epic or milestone, otherwise on the last issue closed or parked. Reuse an existing record on recovery. If no issue or scope exists, return the empty outcome directly. In a run return just the record link and proposal references for the report worker.
 
 ## Hand-over
 

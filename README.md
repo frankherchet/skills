@@ -86,7 +86,7 @@ xp-setup → xp-issues → xp-refine → xp-implement ─┐
 | Skill | Job |
 |---|---|
 | `xp-setup` | Once per project: configures the `## XP Workflow` section in AGENTS.md, creates labels, and adds the requirements file and its schema |
-| `xp-run` | Drives an unattended run from a human-approved kickoff through fresh workers, independent review and a run report |
+| `xp-run` | Runs or resumes a scope with fresh workers, local checkpoints, independent review and a run report |
 | `xp-issues` | Plans milestones, epics and issues at the right goal level, triages, reports status, picks the next issue (a red default branch always comes first) |
 | `xp-refine` | Makes an issue ready: interests, failure conditions, then criteria; goal maps for epics; spikes that dry-run their criteria first and end in an ADR with measurements, verdict and uncertainty kept apart |
 | `xp-implement` | Builds a feature test-first: an acceptance test per criterion, optional small unit-test steps, and reuse before new code |
@@ -94,9 +94,15 @@ xp-setup → xp-issues → xp-refine → xp-implement ─┐
 | `xp-ship` | Checks readiness to merge, opens the PR, obtains an independent review for agent merges, verifies CI on the exact PR head (skipped checks only under an explicit project policy), and handles protected paths and release notes |
 | `xp-retro` | Evidence-based look back; up to three improvements become AGENTS.md rules, memos, issues, or issues against these skills |
 
-Every skill reads the same `## XP Workflow` section, uses the same terms, and ends with the same hand-over (result, waiting on a human, next skill), so the loop can be followed from issue to issue.
+Standalone skills share the `## XP Workflow` section and hand-over (result, waiting on a human, next skill). During `xp-run`, workers load only the instructions for their role and return short outcomes. The run ends with one report.
 
 Requirements live in `docs/requirements.yaml` (JSON Schema validated), so scripts can read them. Progress is never stored there: issues link criteria with a `Requirements:` line, and tests name the criterion ID.
+
+### Resuming an XP run
+
+Ask for `xp-run` again in the same Git worktree. With Node and Git, it keeps a private [checkpoint](plugins/xp/skills/xp-run/references/checkpoint.md) under the worktree's Git directory, not in the checkout. It rechecks GitHub before continuing. Finish one run before starting a different scope in that worktree.
+
+After kickoff merge, completed or parked issues, completed epics and the final report, the coordinator requests native context compaction or a fresh session where supported. Hosts without either capability continue with short worker replies; a new session can resume manually. The retro uses recorded exceptions and reports token usage only when the host supplies it.
 
 ## Development
 

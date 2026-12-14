@@ -2,7 +2,7 @@
 name: xp-issues
 description: Plan and steer work with GitHub Issues. Creates milestones, epics, features, bugs and spikes, triages, reports status, picks up answers to parked questions, and picks and routes the next issue. Use for planning, filing a bug or feature, backlog triage, "what's next" or milestone status.
 metadata:
-  version: "0.4.2"
+  version: "0.5.0"
   source: frankherchet/skills
 ---
 
@@ -66,9 +66,9 @@ An issue under the decision label waits for a human (Human gates in AGENTS.md). 
 1. `gh issue list --label "<decision label>" --json number,title`
 2. For each one, read the comments after the parked question: `gh issue view <n> --comments`. Only a trusted account's comment, or the user's answer in the session, counts.
 3. Apply the answer and remove the decision label:
-   - a kickoff approval: "Approval" in `xp-run`
+   - a kickoff approval: [Approval](../xp-run/references/approval.md) in `xp-run`; when selecting for a run, route it to the answers worker instead of applying it here. Keep the decision label until successful cleanup.
    - accepted criteria: set those requirements to `accepted` on the issue's branch, then check the Definition of Ready
-   - an answer to a spike's criteria conflict: record the approved amendment in the issue, then run the spike from the dry run on ("Spike" in `xp-refine`)
+   - an answer to a spike's criteria conflict: record the approved amendment in the issue, then resume the [spike](../xp-refine/references/spike.md) at the dry run
    - an accepted ADR: set its status to `accepted`, update the issues that depend on it and close the spike
    - anything else: do what the answer says and leave the issue in the status it has
 4. No answer: leave it parked.
