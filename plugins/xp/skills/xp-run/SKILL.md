@@ -1,45 +1,41 @@
 ---
 name: xp-run
-description: Run or resume the xp loop unattended. One kickoff for an epic or milestone, fresh workers for each issue, checkpoints and context compaction between issues, then one run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog".
+description: Run or resume an unattended XP scope with an approved kickoff, one worker at a time, independent review, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog".
 metadata:
-  version: "0.5.1"
+  version: "0.6.1"
   source: frankherchet/skills
 ---
 
 # xp-run
 
-Orchestrate, don't implement. Keep only the scope, current step and short replies. A human approves the kickoff and answers the final report. Use autopilot and the project's `## XP Workflow` in AGENTS.md (if missing, run `xp-setup` first). In headless mode the external runner owns Git, GitHub, checkpoints and context switches; return one requested step at a time.
+Orchestrate, don't implement. Use autopilot and `## XP Workflow` in AGENTS.md (`xp-setup` if missing). A human approves the kickoff and answers the final report. In headless mode the external runner owns Git, GitHub, checkpoints and context switches; return one requested step at a time.
 
 ## Start or resume
 
-Run `node "<this skill directory>/scripts/state.cjs" status` in this worktree first. Use the [checkpoint protocol](references/checkpoint.md) at startup or when needed. Start a new run for the named epic or milestone, otherwise all ready issues. Never replace an unfinished run. On resume, give a select worker the saved scope and cursor to reconcile with GitHub **before** dispatching the next step. A checkpoint cannot authorize a merge, approval or skip. On a new run or new human answers, have select pick up trusted decisions once, including replies to the previous report. Do not replay answers on every context switch.
+Run `node "<this skill directory>/scripts/state.cjs" status` in this worktree first. Follow the [checkpoint protocol](references/checkpoint.md). Start only a requested new scope (named epic, milestone or all ready issues) with the project's [run options](references/options.md). For an existing run, verify the scope and reconcile read-only with [GitHub](references/select.md) before resuming. Never replace unfinished work, steal a running ticket or trust a checkpoint as approval. Apply new trusted replies once, using the previous report's numbered gates before starting another run.
 
-## Dispatch
+## Dispatch loop
 
-Use fresh subagents, sequentially in the same worktree. Give each only its role, relevant IDs, its instruction below, helper path, attempt ID and required input (answers, findings or evidence links). Include: “Autopilot. Never ask; park instead. Follow project gates. Record any failed checks, process gaps, decisions or scope changes via `save` with `event:{id,worker,issue,failedChecks?,gap?,decision?,scopeChange?}`. Return only the specified reply.” Resolve paths relative to this skill. Load only the named reference for that role. Without subagents follow the same steps inline, apply the inline review rule and disclose this in the report.
+1. `claim <runId> <revision>` before each worker. Stop on conflict. Dispatch **only** the returned role, in this worktree. Request its allowed model or supported tier, otherwise inherit the current model. If no subagents are available follow the same steps inline, apply the inline review rule and disclose this in the report.
+2. Give the worker its role instruction below, relevant IDs, required evidence or answers, and the expected outcome format only. Include: “Autopilot. Never ask; park instead. Respect project gates. Return a short JSON route with any failed checks, decisions, scope changes or gaps as evidence references. Do not write the checkpoint.” Resolve paths relative to this skill. Load only the reference for that role. Never hand a reviewer the author's context.
+3. Coordinator only: send the verified [outcome](references/checkpoint.md) and measured usage to `finish <runId> <ticket>`. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together and stop until trusted approval. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
 
-| Role | Worker instruction | Reply |
-|---|---|---|
-| select | [Select and reconcile](references/select.md) | next role and IDs, `WAIT`, or `END` |
-| kickoff / answers | [Kickoff](references/kickoff.md) / [Approval](references/approval.md) | packets or `CHECK PR #p` |
-| refine | `xp-refine` on the selected issue or spike | `READY #n`, `CLOSED #n` or parked |
-| build | `xp-implement` or `xp-bugfix`, then [checks and PR](../xp-ship/references/checks.md) | `CHECKED #n PR #p <head>` or parked |
-| check / fix | [Checks](../xp-ship/references/checks.md) on the PR branch; for fix, address findings test-first and push. For kickoff use [Approval](references/approval.md) instead | `CHECKED #n PR #p <head>` or parked |
-| review | Independent [review](../xp-ship/references/review.md) of issue and PR at that head; for kickoff compare to [approved packets](references/approval.md), never the author's rationale | `APPROVE <head>`, `RECHECK` or blocking findings |
-| merge / cleanup | [Merge and follow-up](../xp-ship/references/merge.md); cleanup only after a confirmed merge. For kickoff follow [Approval](references/approval.md) instead of closing issues | `MERGED #n PR #p` with closed epic / release IDs, `RECHECK`, `FIX` or parked |
-| retro | `xp-retro` once for the run, using the checkpoint | record link and proposal references |
-| report | [Run report](references/report.md) | final report only |
-
-## Loop
-
-1. Start with select. Save the next role and active IDs before dispatch. Record the outcome and available usage after each worker. `WAIT` shows the outstanding kickoff packet and stops. A new kickoff also stops after presenting all packets together. Resume with answers only on trusted approval, then check → review → merge under project policy.
-2. Select → refine → select, or select → build (check for an existing PR). After checks, send agent-policy PRs to review; human policy goes straight to the merge worker to park for human review. Review findings → fix → fresh review, at most two fix rounds, then park. Preserve attempt counts across resumes. Only merge the exact checked and approved head. `RECHECK` invalidates stale evidence; `FIX` follows the failed-check limit in `xp-ship` and requires fresh checks and review after a push.
-3. On `MERGED`, `CLOSED` or `PARKED #n — <reason/link>`, save the result and clear active work. Continue with select, **except** a parked repair of the red default branch goes straight to retro. Never start children of a parked kickoff. `END` → retro → report even with parked issues. Save the report's ordered decision references and show the report unchanged. No second summary.
+| Role | Worker instruction |
+|---|---|
+| select | [Select and reconcile](references/select.md). Default branch first, then unfinished work. |
+| kickoff / answers | [Prepare packets](references/kickoff.md) or [apply trusted answers](references/approval.md). Return the packets alongside the route; save only references. |
+| refine | `xp-refine` on the selected issue or spike. |
+| build | `xp-implement` or `xp-bugfix`, then [checks and PR](../xp-ship/references/checks.md). |
+| check / fix | [Check](../xp-ship/references/checks.md) the existing PR; for fix address verified findings test-first and push. For kickoff use [Approval](references/approval.md). |
+| review | Fresh independent [review](../xp-ship/references/review.md) at the checked head. For kickoff compare with [approved packets](references/approval.md). Map verdict to `approve`, `fix` or `check`. |
+| merge | [Step 4](../xp-ship/references/merge.md) only. Require current independent approval, deterministic evidence check, exact head and branch protection. Never merge protected paths or under human policy. |
+| cleanup | After confirmed merge perform only missing [steps 5–6](../xp-ship/references/merge.md), or [kickoff cleanup](references/approval.md) instead. |
+| park | Post the question, evidence and proposed answer once; add the decision label. Return `parked` and the link. Do not start children of parked epics. |
+| retro | `xp-retro` once for the whole run, using the helper's read-only views. |
+| report | [Run report](references/report.md) and ordered gate references. |
 
 ## Context boundaries
 
-After a merged kickoff, a completed or parked issue, a completed epic or the final report, **checkpoint first**. Coalesce coincident boundaries. Finish cleanup and persist decision/release references before `save`. Only the coordinator handles `compact:true`, once per boundary. Never request a switch mid-build, during review/fix, while waiting for approval or after a failed write.
+Only the coordinator handles a fresh `compact:true` after a successful checkpoint. Never request a switch during a worker, pending write or human wait. Follow [OMP rollover](references/rollover.md) if `context_notes`, `new_context`, `read` and `grep` are all available. Otherwise leave automatic compaction to the host (including Claude Code, Codex CLI and Copilot CLI); use only `handoff` if a callable continuation API is available. Never simulate `/compact` with text or shell commands. Disclose unavailable requested switches. For `handoff:null` deliver the report first, no continuation.
 
-- **OMP:** when `context_notes`, `new_context`, `read` and `grep` are all available, follow [notes-backed rollover](references/rollover.md). For an unfinished run save only `handoff` in the notebook, then request `new_context` separately. On `done`, clear only the XP pointer and deliver the report first.
-- **Fallback:** without these tools (including ordinary Claude Code, Codex CLI and Copilot CLI sessions), leave native automatic compaction to the host. Continue with short replies and fresh workers. If the host explicitly exposes a callable compaction or continuation API, pass only `handoff`; never simulate `/compact` with text or shell commands. Report when no per-issue switch was possible.
-- **After any switch:** reload this skill and run `status` in the same worktree. Reconcile before resuming the saved step. Do not replay a retained signal or reconstruct the run from chat. Missing or finished state never starts a run automatically. For `next:done`, deliver the report before switching; `handoff:null` means no continuation.
+After any switch reload this skill, read `status` and reconcile. Never replay retained signals, infer authority from a notebook or auto-start missing or finished runs.

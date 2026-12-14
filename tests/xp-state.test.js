@@ -1,89 +1,258 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { checkpoint } = require('../plugins/xp/skills/xp-run/scripts/state.cjs');
+const { select } = require('../plugins/xp/skills/xp-issues/scripts/issues.cjs');
+const { assess } = require('../plugins/xp/skills/xp-ship/scripts/merge.cjs');
 
-const helper = path.join(__dirname, '..', 'plugins/xp/skills/xp-run/scripts/state.cjs');
-
-function project(t) {
+const helper = path.resolve(__dirname, '../plugins/xp/skills/xp-run/scripts/state.cjs');
+const head = 'a'.repeat(40);
+function workspace(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-state-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const cwd = path.join(root, 'work tree');
-  execFileSync('git', ['init', '-q', '--separate-git-dir', path.join(root, 'metadata'), cwd]);
-  function call(command, ...args) {
-    const input = command === 'save' ? JSON.stringify(args.shift()) : undefined;
-    const result = spawnSync(process.execPath, [helper, command, ...args], { cwd, input, encoding: 'utf8' });
-    if (result.status !== 0) throw new Error(result.stderr);
-    if (result.stdout) return JSON.parse(result.stdout);
-  }
-  return { cwd, call };
+  return root;
 }
 
-test('kickoff, issues, epic and report compact only after saving an idle continuation', (t) => {
-  const { call, cwd } = project(t);
-  assert.equal(call('status'), null);
-  call('start', 'org/repo', 'milestone:7');
-  const kickoff = { pr: 31, epics: [8], packets: ['#8-comment'] };
-  assert.equal(call('save', { kickoff, next: 'wait' }), undefined);
-  assert.deepEqual(call('status').kickoff, kickoff);
-  const select = call('save', { kickoff: { ...kickoff, merged: true }, next: 'select', active: null });
-  assert.equal(select.compact, true);
-  assert.equal(select.next, 'select');
-  assert.match(select.handoff, /xp-run.*status/);
-  assert.doesNotMatch(select.handoff, /org\/repo|milestone:7|#8-comment/);
-  const active = { issue: 12, pr: 32, head: 'abc', round: 1 };
-  for (const next of ['build', 'review', 'fix', 'merge']) {
-    assert.equal(call('save', { active, next }), undefined);
-    assert.deepEqual(call('status').active, active);
+// Every call reloads the durable state; no in-memory history is needed for a new worker.
+function run(t, config = {}, scope = 'milestone:7') {
+  const dir = workspace(t);
+  const call = (command, args, data) => checkpoint(dir, command, args, data);
+  const { runId } = call('start', ['org/repo', scope, JSON.stringify(config)]);
+  const status = () => call('status');
+  const claim = () => call('claim', [runId, String(status().revision)]);
+  const finish = (ticket, data) => call('finish', [runId, ticket], data);
+  const recover = data => call('recover', [runId, String(status().revision)], data);
+  function step(worker, data) {
+    const dispatch = claim();
+    assert.equal(dispatch.worker, worker);
+    return finish(dispatch.ticket, data);
   }
-  const merged = { issue: 12, pr: 32, status: 'merged', epicClosed: 8, release: 7 };
-  assert.deepEqual(call('save', { result: merged, next: 'select', active: null }), select);
-  const closed = { issue: 13, status: 'closed' };
-  assert.deepEqual(call('save', { result: closed, next: 'select', active: null }), select);
-  const parked = { issue: 14, status: 'parked', reason: 'red default branch repair' };
-  assert.deepEqual(call('save', { result: parked, next: 'retro', active: null }), { ...select, next: 'retro' });
-  assert.equal(call('status').next, 'retro');
-  const gates = ['#14-comment', 'milestone:7', '#8-retro'];
-  call('save', { next: 'report', gates, retro: '#8-retro' });
-  assert.deepEqual(call('save', { next: 'done' }), { compact: true, next: 'done', handoff: null });
-  assert.deepEqual(call('report').results, [merged, closed, parked]);
-  assert.deepEqual(call('report').gates, gates);
-  assert.equal(call('status').results, undefined);
-  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }), '');
-  call('start', 'org/repo', 'milestone:9');
-  assert.deepEqual(call('report').results, []);
-  assert.deepEqual(call('report').gates, []);
+  return { dir, call, runId, status, claim, finish, recover, step };
+}
+const issue = number => ({ number, state: 'open', labels: ['type:feature', 'prio:p1', 'status:ready'] });
+const choose = issues => select({ issues, currentUser: 'me', defaultBranch: { red: false } });
+function evidence(filename) {
+  return {
+    policy: 'agent', mode: 'autopilot', head, localHead: head, prHead: head,
+    localChecks: { head, passed: true }, review: { head, independent: true, verdict: `APPROVE ${head}` },
+    protectedPaths: ['.github/', 'deploy/', '**/package.json'],
+    diff: { head, complete: true, total: 1, pages: [[{ filename, status: 'modified' }]] },
+    ci: { head, expectedEstablished: true, complete: true, expected: ['test'], checks: [{ name: 'test', head, conclusion: 'success' }] },
+  };
+}
+function reviewed(r, issues) {
+  const choice = choose(issues);
+  const pr = choice.issue + 100;
+  r.step('select', choice);
+  r.step('build', { route: 'checked', head, pr, tokens: 100 });
+  r.step('review', { route: 'approve', head, tokens: 40 });
+  return pr;
+}
+function complete(r, gates = []) {
+  r.step('select', { route: 'end' });
+  r.step('retro', { route: 'report', link: 'retro#7' });
+  return r.step('report', { route: 'done', gates });
+}
+
+test('three ready issues go through selection, checks, review, merge, cleanup and one report', t => {
+  const r = run(t);
+  const issues = [issue(3), issue(1), issue(2)];
+  for (const n of [1, 2, 3]) {
+    const pr = reviewed(r, issues);
+    assert.equal(pr, 100 + n);
+    assert.equal(assess(evidence('src/app.js')).route, 'merge');
+    assert.equal(r.step('merge', { route: 'merged', head, pr }).compact, undefined);
+    const boundary = r.step('cleanup', { route: 'merged', epicClosed: n === 3 ? 8 : undefined });
+    assert.equal(boundary.compact, true);
+    assert.match(boundary.handoff, /xp-run.*status/);
+    issues.find(item => item.number === n).state = 'closed';
+  }
+  assert.equal(choose(issues).route, 'end');
+  assert.equal(complete(r).handoff, null);
+  const stats = r.call('retro');
+  assert.deepEqual(stats.counts, { merged: 3, parked: 0, closed: 0 });
+  assert.deepEqual(stats.usage, { measured: 6, attempts: 18, total: 420, byWorker: { build: 300, review: 120 }, byIssue: { 1: 140, 2: 140, 3: 140 } });
+  assert.equal(r.call('report').results[2].epicClosed, 8);
+  assert.throws(r.claim, /not dispatchable/);
 });
 
-test('a rejected transition leaves unfinished work and retry counts resumable', (t) => {
-  const { call } = project(t);
-  call('start', 'org/repo', 'epic:8');
-  const active = { issue: 12, round: 2, failedChecks: { test: 2 } };
-  call('save', { next: 'fix', active });
-  assert.throws(() => call('start', 'org/repo', 'ready'), /Unfinished run/);
-  assert.throws(() => call('save', { next: 'done' }), /Invalid continuation/);
-  assert.throws(() => call('save', { active: null, next: 'select', result: { status: 'merged' } }), /issue number/);
-  assert.deepEqual(call('status'), { repo: 'org/repo', scope: 'epic:8', next: 'fix', active, kickoff: null });
+test('protected PR parks, other work continues and ordered decisions survive a context switch and new run', t => {
+  const r = run(t);
+  const issues = [issue(12), issue(14)];
+  reviewed(r, issues);
+  for (const file of ['.github/workflows/test.yml', 'deploy/main.yml', 'app/package.json']) {
+    assert.equal(assess(evidence(file)).route, 'park');
+  }
+  const gate = assess(evidence('.github/workflows/test.yml'));
+  assert.equal(r.step('merge', gate).next, 'park');
+  const parked = r.step('park', { route: 'parked', link: '#12-question', decision: 'human only #12' });
+  assert.equal(parked.compact, true);
+  assert.doesNotMatch(parked.handoff, /question|human only|org\/repo/);
+  assert.equal(r.status().results, undefined);
+  issues[0].labels.push('needs-human');
+  r.step('select', choose(issues));
+  assert.equal(r.status().active.issue, 14);
+  r.step('build', { route: 'parked', link: '#14-question' });
+  const gates = ['#14-question', '#12-question'];
+  complete(r, gates);
+  assert.deepEqual(r.call('report').gates, gates);
+  assert.equal(r.call('retro').exceptions[0].decision, 'human only #12');
+  const next = r.call('start', ['org/repo', 'ready']);
+  assert.notEqual(next.runId, r.runId);
+  assert.throws(r.claim, /stale run ID/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.dir, `${r.runId}.json`))).gates, gates);
+  assert.deepEqual(r.call('report').gates, []);
 });
 
-test('replay updates one outcome and one attempt without losing exceptions or inventing usage', (t) => {
-  const { call } = project(t);
-  call('start', 'org/repo', 'ready');
-  const event = { id: '12-review-1', worker: 'review', issue: 12 };
-  call('save', { event: { ...event, gap: 'PR #32 missing edge case' }, result: { issue: 12, status: 'parked' } });
-  assert.equal(call('retro').usage.measured, 0);
-  const patch = { event: { ...event, tokens: 100 }, result: { issue: 12, status: 'merged', pr: 32 } };
-  call('save', patch);
-  call('save', patch);
-  call('save', { event: { ...event, id: '12-review-2' } });
-  call('save', { event: { id: '12-fix-1', issue: 12, worker: 'fix', tokens: 75, failedChecks: 1 } });
-  call('save', { event: { id: 'select-1', worker: 'select', tokens: 10 } });
-  assert.deepEqual(call('report').results, [patch.result]);
-  assert.deepEqual(call('retro'), {
-    reviews: { 12: 2 },
-    exceptions: [{ worker: 'review', issue: 12, gap: 'PR #32 missing edge case' }, { worker: 'fix', issue: 12, failedChecks: 1 }],
-    usage: { measured: 3, attempts: 4, byWorker: { review: 100, fix: 75, select: 10 }, byIssue: { 12: 175 } },
+test('interruption after GitHub merge routes only to cleanup and fences old workers and duplicate signals', t => {
+  const r = run(t);
+  const pr = reviewed(r, [issue(12)]);
+  const lost = r.claim();
+  assert.throws(() => r.recover({ route: 'cleanup', pr: 55, evidence: 'unrelated PR' }), /Wrong merged PR/);
+  assert.equal(r.recover({ route: 'cleanup', pr, evidence: 'verified merged PR 112' }).next, 'cleanup');
+  assert.throws(() => r.finish(lost.ticket, { route: 'merged', head }), /Stale/);
+  const cleanup = r.claim();
+  const result = { route: 'merged', release: 7 };
+  assert.equal(r.finish(cleanup.ticket, result).compact, true);
+  assert.throws(() => r.finish(cleanup.ticket, result), /completed worker/);
+  const selection = r.claim();
+  assert.throws(() => r.finish(selection.ticket, { route: 'build', issue: 12 }), /already recorded/);
+  assert.equal(r.call('retro').counts.merged, 1);
+});
+
+test('a third negative review parks after two fixes, including across restart', t => {
+  const r = run(t);
+  r.step('select', choose([issue(2)]));
+  for (let round = 0; round <= 2; round++) {
+    const sha = String(round).repeat(40);
+    r.step(round ? 'fix' : 'build', { route: 'checked', head: sha, pr: 4 });
+    if (round === 1) {
+      r.claim();
+      assert.equal(r.recover({ route: 'resume', evidence: 'interrupted review' }).next, 'check');
+      r.step('check', { route: 'checked', head: sha, pr: 4 });
+    }
+    const reply = r.step('review', { route: 'fix', findings: `#4-review-${round}`, head: sha });
+    assert.equal(reply.next, round === 2 ? 'park' : 'fix');
+  }
+  assert.equal(r.status().active.round, 2);
+  assert.equal(r.step('park', { route: 'parked', link: '#2-comment' }).next, 'select');
+});
+
+test('red default branch overrides scope and a parked repair goes directly to retro', t => {
+  const r = run(t);
+  const repair = { number: 9, labels: ['type:bug', 'prio:p0', 'status:ready'] };
+  const route = select({ issues: [issue(2), repair], scope: { issues: [2] }, currentUser: 'me', defaultBranch: { red: true, fixIssue: 9 } });
+  r.step('select', route);
+  assert.equal(r.status().active.issue, 9);
+  assert.equal(r.step('build', { route: 'parked', link: '#9-comment' }).next, 'retro');
+  assert.equal(r.call('report').results[0].status, 'parked');
+});
+
+test('kickoff waits for evidence, then follows the same merge gates without closing the epic', t => {
+  const r = run(t);
+  r.step('select', { route: 'kickoff', issue: 8 });
+  r.step('kickoff', { route: 'wait', pr: 31, kickoff: { packets: ['#8-packet'], epics: [8] } });
+  assert.throws(r.claim, /not dispatchable/);
+  assert.throws(() => r.recover({ route: 'answers' }), /evidence/);
+  r.recover({ route: 'answers', evidence: '#8-human-reply' });
+  r.step('answers', { route: 'check' });
+  r.step('check', { route: 'checked', pr: 31, head });
+  r.step('review', { route: 'approve', head });
+  r.step('merge', { route: 'merged', head });
+  const boundary = r.step('cleanup', { route: 'merged' });
+  assert.equal(boundary.compact, true);
+  assert.doesNotMatch(boundary.handoff, /#8-packet/);
+  assert.equal(r.status().kickoff.answer, '#8-human-reply');
+  assert.deepEqual(r.call('report').results, []);
+});
+
+test('adaptive thresholds use measured context only; native never requests rollover', t => {
+  for (const [strategy, percent, release, expected] of [
+    ['adaptive', 59, false, false], ['adaptive', 60, false, true], ['adaptive', 82, false, true],
+    ['adaptive', undefined, false, false], ['adaptive', undefined, true, true],
+    ['native', 99, true, false], ['always', 1, false, true],
+  ]) {
+    const r = run(t, { strategy, threshold: 60 });
+    r.step('select', { route: 'refine', issue: 2 });
+    const reply = r.step('refine', { route: 'closed', contextPercent: percent, release: release ? 7 : undefined });
+    assert.equal(Boolean(reply.compact), expected);
+    assert.equal(Boolean(complete(r).compact), strategy !== 'native');
+  }
+});
+
+test('model mapping is role-specific and missing model IDs allow host inheritance', t => {
+  const r = run(t, { workers: { build: 'strong' }, models: { strong: 'deep' } });
+  const dispatch = r.claim();
+  assert.equal(dispatch.model, null);
+  r.finish(dispatch.ticket, { route: 'build', issue: 4 });
+  const build = r.claim();
+  assert.equal(build.model, 'deep');
+  r.finish(build.ticket, { route: 'checked', pr: 7, head });
+  const review = r.claim();
+  assert.equal(review.tier, 'strong');
+  assert.equal(review.model, 'deep');
+  assert.throws(() => run(t, { workers: { build: 'fake' } }), /model class/);
+  assert.throws(() => run(t, { threshold: 101 }), /threshold/);
+});
+
+test('invalid transitions never consume a ticket, skip review, or change the checked PR', t => {
+  const r = run(t);
+  r.step('select', { route: 'build', issue: 12 });
+  const worker = r.claim();
+  assert.throws(() => r.finish(worker.ticket, { route: 'merged' }), /Invalid transition/);
+  assert.throws(() => r.finish(worker.ticket, { route: 'checked', issue: 13, head, pr: 22 }), /Wrong issue/);
+  r.finish(worker.ticket, { route: 'checked', head, pr: 22 });
+  assert.equal(r.step('review', { route: 'approve', head: 'old' }).next, 'check');
+  assert.equal(r.step('check', { route: 'checked', head, pr: 22, human: true }).next, 'park');
+});
+
+test('CI failures accrue per check, and stale heads cannot consume a merge ticket', t => {
+  const r = run(t);
+  const pr = reviewed(r, [issue(1)]);
+  for (const [index, check] of ['lint', 'test', 'lint', 'lint'].entries()) {
+    const attempt = r.claim();
+    assert.throws(() => r.finish(attempt.ticket, { route: 'merged', head: 'old' }), /Unverified/);
+    const reply = r.finish(attempt.ticket, { route: 'fix', check, findings: '#ci' });
+    if (index === 3) {
+      assert.equal(reply.next, 'park');
+    } else {
+      r.step('fix', { route: 'checked', head, pr });
+      r.step('review', { route: 'approve', head });
+    }
+  }
+  assert.deepEqual(r.status().active.ciFailures, { lint: 3, test: 1 });
+});
+
+test('a 0.5 checkpoint must match the scope before adoption and loses stale approval, not decisions', t => {
+  const dir = workspace(t);
+  const legacy = { repo: 'org/repo', scope: 'ready', next: 'merge', active: { issue: 3, pr: 5, round: 2 },
+    results: { 4: { issue: 4, status: 'parked', link: '#4-question' } }, gates: ['#4-question'] };
+  fs.writeFileSync(path.join(dir, 'run-state.json'), JSON.stringify(legacy));
+  assert.throws(() => checkpoint(dir, 'adopt', ['org/repo', 'epic:1']), /matching/);
+  const adopted = checkpoint(dir, 'adopt', ['org/repo', 'ready']);
+  assert.equal(adopted.next, 'check');
+  assert.equal(checkpoint(dir, 'status').active.round, 2);
+  assert.deepEqual(checkpoint(dir, 'report').gates, ['#4-question']);
+  assert.throws(() => checkpoint(dir, 'adopt', ['org/repo', 'ready']), /matching/);
+});
+
+test('independent CLI processes cannot both claim a worker in the same worktree', async t => {
+  const root = workspace(t);
+  const cwd = path.join(root, 'work tree');
+  execFileSync('git', ['init', '-q', '--separate-git-dir', path.join(root, 'metadata'), cwd]);
+  const cli = (...args) => JSON.parse(execFileSync(process.execPath, [helper, ...args], { cwd }));
+  assert.equal(cli('status'), null);
+  const { runId } = cli('start', 'org/repo', 'ready');
+  const competing = () => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [helper, 'claim', runId, '0'], { cwd });
+    child.once('error', reject);
+    child.once('close', resolve);
   });
+  assert.deepEqual((await Promise.all([competing(), competing()])).sort(), [0, 1]);
+  assert.equal(cli('status').busy, true);
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }), '');
+  assert.throws(() => checkpoint(path.join(root, 'metadata', 'xp'), 'start', ['org/repo', 'ready']), /Unfinished run/);
 });

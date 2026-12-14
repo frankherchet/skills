@@ -1,96 +1,78 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const workflow = require('./workflow.cjs');
 
-// One sequential run per worktree. No state in the checkout, even on branch switches.
-const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trimEnd();
-const dir = path.join(gitDir, 'xp');
-const file = path.join(dir, 'run-state.json');
-const steps = ['select', 'kickoff', 'wait', 'answers', 'refine', 'build', 'check', 'fix', 'review', 'merge', 'cleanup', 'retro', 'report', 'done'];
-
-function store(state) {
+// The short filesystem lock serializes writes. A durable ticket covers the time between
+// commands, including a worker outliving its coordinator. Never expire a ticket by age.
+function checkpoint(dir, command, args = [], input = {}) {
+  const file = path.join(dir, 'run-state.json');
+  const lock = `${file}.lock`;
+  const read = () => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  if (['status', 'report', 'retro'].includes(command)) {
+    const state = read();
+    if (!state) return null;
+    if (command === 'retro') return workflow.evidence(state);
+    const cursor = workflow.status(state);
+    if (command === 'status') return cursor;
+    return { ...cursor, results: Object.values(state.results), gates: state.gates, retro: state.retro };
+  }
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state), { flag: 'wx', mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
-
-function save(state, patch) {
-  for (const [key, value] of Object.entries(patch)) {
-    if (key === 'result') {
-      if (!Number.isSafeInteger(value.issue) || value.issue < 1 || !['merged', 'parked', 'closed'].includes(value.status)) {
-        throw new Error('Expected issue number and merged, parked or closed status');
+  fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+  try {
+    let state = read();
+    const [first, second, options] = args;
+    let result;
+    if (command === 'start') {
+      if (state && state.next !== 'done') throw new Error('Unfinished run; resume it first');
+      const fresh = workflow.start(first, second, options && JSON.parse(options));
+      if (state) {
+        // Keep completed reports and numbered decisions accessible across runs.
+        const archive = path.join(dir, `${state.runId ?? 'previous'}.json`);
+        if (!fs.existsSync(archive)) fs.linkSync(file, archive);
       }
-      state.results[value.issue] = value;
-    } else if (key === 'event') {
-      const { id, worker, tokens } = value;
-      if (typeof id !== 'string' || !id || !steps.includes(worker) || (tokens !== undefined && (!Number.isSafeInteger(tokens) || tokens < 0))) {
-        throw new Error('Expected event id, worker and optional nonnegative token count');
+      state = fresh;
+    } else if (command === 'adopt') {
+      if (!state || state.runId || state.repo !== first || state.scope !== second) throw new Error('Expected matching 0.5 checkpoint');
+      state = { ...workflow.start(first, second), ...state };
+      if (state.next === 'merge' || state.next === 'review') state.next = 'check';
+      if (state.active) {
+        state.active.round ??= 0;
+        state.active.ciFailures ??= state.active.failedChecks ?? {};
+        if (state.kickoff?.pr && state.active.pr === state.kickoff.pr) state.active.kickoff = true;
       }
-      // A worker records exceptions; the coordinator can add usage to the same attempt.
-      const previous = state.events[id];
-      if (previous && (previous.worker !== worker || (previous.issue && value.issue && previous.issue !== value.issue))) {
-        throw new Error('Event id already used by another attempt');
-      }
-      state.events[id] = { ...previous, ...value };
-    } else if (['next', 'active', 'kickoff', 'gates', 'retro'].includes(key)) {
-      state[key] = value;
     } else {
-      throw new Error(`Unknown checkpoint field: ${key}`);
+      if (!state?.runId || state.runId !== first) throw new Error('Missing or stale run ID');
+      if (command === 'finish') {
+        result = workflow.finish(state, second, input);
+      } else {
+        if (String(state.revision) !== second) throw new Error('Stale checkpoint revision');
+        if (command === 'claim') result = workflow.claim(state);
+        else if (command === 'recover') result = workflow.recover(state, input);
+        else throw new Error('Expected start, status, claim, finish, recover, report, retro or adopt');
+      }
+      state.revision++;
     }
-  }
-  if (!steps.includes(state.next) || (state.active && state.next === 'done')) throw new Error('Invalid continuation');
-  store(state);
-  // Only signal a context switch after the checkpoint is durable and work is idle.
-  if (!state.active && ['select', 'retro', 'done'].includes(state.next) &&
-      (patch.result || patch.kickoff?.merged || patch.next === 'done')) {
-    // The notebook persists across turns. Never copy issue text or a stale cursor into it.
-    const handoff = state.next === 'done' ? null : 'xp-run: read status in this worktree, reconcile with GitHub, resume only an unfinished run.';
-    return { compact: true, next: state.next, handoff };
+    // Even an interrupted write leaves the previous checkpoint readable.
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, file);
+    return { runId: state.runId, revision: state.revision, next: state.next, ...result };
+  } finally {
+    fs.unlinkSync(lock);
   }
 }
 
-function evidence(events) {
-  const reviews = {};
-  const exceptions = [];
-  const byWorker = {};
-  const byIssue = {};
-  let measured = 0;
-  for (const { id, worker, issue, tokens, ...facts } of events) {
-    if (worker === 'review' && issue) reviews[issue] = (reviews[issue] || 0) + 1;
-    if (Object.keys(facts).length) exceptions.push({ worker, issue, ...facts });
-    if (tokens === undefined) continue;
-    measured++;
-    byWorker[worker] = (byWorker[worker] || 0) + tokens;
-    if (issue) byIssue[issue] = (byIssue[issue] || 0) + tokens;
-  }
-  return { reviews, exceptions, usage: { measured, attempts: events.length, byWorker, byIssue } };
-}
-
-function run(command, repo, scope) {
-  const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-  if (command === 'start') {
-    if (!repo || !scope) throw new Error('Expected start <owner/repo> <scope>');
-    if (state && state.next !== 'done') throw new Error('Unfinished run; resume it first');
-    store({ repo, scope, next: 'select', active: null, kickoff: null, results: {}, events: {}, gates: [], retro: null });
-    return;
-  }
-  if (!state && command === 'status') return null;
-  if (!state) throw new Error('No run in this worktree');
-  const { events, results, gates, retro, ...cursor } = state;
-  switch (command) {
-    case 'status': return cursor;
-    case 'report': return { ...cursor, results: Object.values(results), gates, retro };
-    case 'retro': return evidence(Object.values(events));
-    case 'save': return save(state, JSON.parse(fs.readFileSync(0, 'utf8')));
-    default: throw new Error('Expected start, status, save, report or retro');
+if (require.main === module) {
+  try {
+    const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trimEnd();
+    const [command, ...args] = process.argv.slice(2);
+    const input = ['finish', 'recover'].includes(command) ? JSON.parse(fs.readFileSync(0, 'utf8')) : undefined;
+    console.log(JSON.stringify(checkpoint(path.join(gitDir, 'xp'), command, args, input)));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
   }
 }
 
-try {
-  const output = run(...process.argv.slice(2));
-  if (output !== undefined) console.log(JSON.stringify(output));
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+module.exports = { checkpoint };

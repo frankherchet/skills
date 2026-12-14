@@ -2,7 +2,7 @@
 name: xp-refine
 description: Make issues ready to build. Works out stakeholder interests and failure conditions, writes testable criteria into the requirements file, maps epics, and runs spikes that end in an ADR. Use for "refine", "groom the backlog", "write acceptance criteria", "spike", or a status:refining issue.
 metadata:
-  version: "0.5.1"
+  version: "0.6.1"
   source: frankherchet/skills
 ---
 
@@ -29,7 +29,7 @@ Turn a vague issue into one that can be built without further questions.
    - **different success:** reach the goal another way
    - **safe stop:** end without the goal, with every interest protected
 3. **Criteria.** Write them into the requirements file:
-   - New requirements take the next free number, highest `REQ-NNN` + 1 (`grep -oE '^ *- id: REQ-[0-9]+$' <requirements file> | grep -oE '[0-9]+' | sort -n | tail -1`). IDs are never reused.
+   - Allocate IDs using the helper below, not text search. IDs are never reused; keep retired entries as `obsolete`, including their criteria.
    - One criterion `REQ-NNN.N` per testable statement: concrete input, observable result, numbers instead of "fast" or "easy".
    - Criteria for the normal flow and for every kept failure condition.
    - Check: the normal flow satisfies every interest, and every failure outcome protects them.
@@ -40,6 +40,18 @@ Turn a vague issue into one that can be built without further questions.
 5. **Size.** If it does not fit into one PR, split it into sub-issues (`xp-issues`) and refine each one.
 6. **Dependencies and unknowns.** Name blocking issues. For an open technical question, create a `type:spike` instead of guessing.
 7. **Definition of Ready.** Check every item. If all hold, move the issue to `status:ready`.
+
+## Requirement IDs
+
+Fetch the default branch, then from the repository root run the installed helper (resolve `<xp-refine>` to the directory containing this SKILL.md):
+
+```bash
+node <xp-refine>/scripts/requirement-ids.cjs next <repo-relative-requirements-file> origin/<default>
+```
+
+It reads the working file and the fetched default version, including obsolete entries, and prints one ID: the greatest requirement number in either plus one, padded to at least three digits. Add it before requesting another. A file absent on the default branch is empty; a missing working file or invalid ref is an error. Keep obsolete entries rather than deleting them: deleted historical IDs cannot be recovered by this command. Concurrent branches can still allocate the same ID; the ship check detects that.
+
+The helper accepts the canonical block-list YAML layout in the `xp-setup` requirements example: `requirements:` with two-space-indented `- id: REQ-NNN`, nested `acceptance:` and six-space-indented `- id: REQ-NNN.N`; `requirements: []` is also allowed. IDs must be unquoted. It ignores references in text, block scalars, and `depends_on`, validates duplicate IDs and criterion ownership, and fails with a diagnostic and exit code 2 for unsupported layouts. It is not a general YAML parser or schema validator. For noncanonical YAML, preserve its data and convert it to that layout, validate it against the project's schema, then rerun; never guess IDs or silently skip the check. Successful allocation exits 0.
 
 ## Refinement from elsewhere
 

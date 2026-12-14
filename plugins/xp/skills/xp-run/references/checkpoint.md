@@ -1,23 +1,38 @@
 # Worktree checkpoint
 
-Run `node "<absolute path to xp-run/scripts/state.cjs>" <command>` in the target worktree. Locate the [helper](../scripts/state.cjs) relative to this installed skill, not the target repo. Pass its path to workers. Node and Git are required. The helper atomically replaces `xp/run-state.json` under `git rev-parse --absolute-git-dir`. This stays out of commits, survives branch changes and isolates linked worktrees. One writer at a time; don't run two coordinators here.
+Run `node "<installed xp-run>/scripts/state.cjs" <command>` in the target worktree. Use the [installed helper](../scripts/state.cjs), not a copy from a PR. Git and Node are required. Only the coordinator writes. Pass `finish` and `recover` one JSON object on stdin using a JSON encoder or a quoted heredoc. Never interpolate issue text into shell syntax. The private directory is `xp/` under `git rev-parse --absolute-git-dir`.
 
-- `status` → `null` or only repo, scope, next role, active work and kickoff. `start owner/repo 'milestone:7'` (or `epic:12`, `ready`) initializes an empty run. On `done`, read `report` and resolve any numbered replies against its ordered gates **before** starting a new run. Don't restart just because context changed. Match the repository and scope; never silently replace a different unfinished run.
-- `save` takes one JSON object on stdin. Use a quoted heredoc or a JSON encoder, never interpolate issue text into shell syntax. Supply only changed fields. `next`, `active`, `kickoff`, `retro` (record link) and `gates` (ordered decision references) replace their previous values. `result` replaces one issue's outcome, `event` updates one worker attempt. No transcripts, prompts, diffs, log output, secrets or approval flags.
-- In the final save at each boundary, include the last `result` (including epic/release IDs) or `kickoff` with `merged:true` after confirmed cleanup, plus `active:null` and `next` (`select` or `retro`). After the atomic write, `save` emits `compact:true`, `next` and a fixed `handoff` pointing to `status`. A final `next:done` emits the same signal with `handoff:null`. Other successful writes are silent. This is a request for the coordinator, not proof of a context switch. See [OMP rollover](rollover.md).
-- `report` → cursor plus results, gates and retro link. `retro` → review counts, exceptions and measured token totals by issue and worker, with coverage. Only the respective workers need these views.
+## Start and dispatch
 
-## Save protocol
+- `status` → `null` or the run ID, revision, repository, scope, next role, active work, kickoff and busy flag. Match the repo and requested scope. Never resume on the strength of a note alone. For an existing 0.5 checkpoint without an ID, first stop the old coordinator, verify GitHub and use `adopt owner/repo 'milestone:7'` with the exact saved repo and scope. Check pending work before any dispatch.
+- `start owner/repo 'milestone:7'` (or `epic:12`, `ready`) → a new run ID and revision. Optional final argument: the project's [run options](options.md) as JSON. No new run before `done`. Resolve numbered replies using `report` before starting another run; completed state is archived as `<runId>.json`.
+- `claim <runId> <revision>` → the only live worker ticket, role, tier and optional model. Use **the revision just received**, never guess it. Only a successful claim permits dispatch. Stop a competing coordinator on a busy, stale or locked result. Never launch another worker on a rejected command. Neither `wait` nor `done` permits dispatch.
+- `finish <runId> <ticket>` → the next role and revision, possibly a context signal. Use the exact worker outcome below. One ticket completes once. A failed validation writes nothing: correct the input, don't rerun the worker. After an uncertain response inspect `status` before acting. Never replay a retained signal.
 
-Before dispatch, save `next` and `active` with available issue/PR, branch, head, fix round, failed-check counts, red-branch repair flag, outstanding findings link and a fresh attempt ID. Give workers that ID and the issue number. Keep kickoff PR, epic IDs and packet links in `kickoff` until the run ends. For example, each line below is a separate `save` input:
+## Outcomes
 
-```jsonl
-{"next":"review","active":{"issue":12,"pr":31,"head":"<sha>","round":0,"attempt":"12-review-1"}}
-{"event":{"id":"12-review-1","worker":"review","issue":12,"gap":"Missing expiry test, PR #31 review"}}
-{"event":{"id":"12-review-1","worker":"review","issue":12,"tokens":1850},"next":"fix","active":{"issue":12,"pr":31,"round":1,"attempt":"12-fix-1","findings":"<review link>"}}
-{"result":{"issue":12,"status":"merged","pr":31,"epicClosed":8,"release":7},"active":null,"next":"select"}
-```
+Every reply is a JSON object with `route`. Keep issue/PR numbers numeric. Attach only applicable facts: measured `tokens` (this worker's input + output), `failedChecks`, `gap`, `decision`, `scopeChange` or `correction` (short evidence references). Never estimate usage or pass full transcripts, logs, secrets or approval flags. The coordinator adds `contextPercent` only at a boundary when the host reports current utilization on a 0–100 scale.
 
-Workers save a short `event` only for exceptions: `failedChecks`, `gap`, `decision`, `scopeChange` or `correction`, each with a count or one line and evidence link. Before returning, persist outstanding questions on GitHub. Coordinator: include an `event` for **every** completed worker in the next save, even without exceptions. Use the same id and role, add `issue` if applicable and `tokens` only for host-reported usage of that invocation (input + output, never a session total or an estimate). Reuse IDs only when replaying the same observation, not for fresh attempts. Do not have a worker and coordinator count the same usage twice.
+| Worker | `finish` input |
+|---|---|
+| select | `{"route":"build","issue":12}` or `refine`, `check` or `cleanup` (include `pr` for the latter two); add `repair:true` for the red-branch repair. `select` after triage or filing the repair. `end` when blocked or exhausted. For kickoff name one representative epic as `issue`; `kickoff` to prepare, `wait` or `answers` for existing packets with `pr` and `kickoff:{epics,packets}`. |
+| kickoff / answers | `wait` with `pr` and `kickoff:{epics,packets}` (IDs and links). Answers may instead return `check` after applying trusted decisions. |
+| refine | `ready` to reselect, `closed` for a completed spike. |
+| build / check / fix | `{"route":"checked","pr":31,"head":"<sha>"}` after checks; include `human:true` under human merge policy. |
+| review | `approve` with the reviewed `head`, `fix` with `head` and a `findings` link, or `check` on drift. Two fix rounds maximum; further findings route to `park`. |
+| merge | `check` on stale evidence, `fix` with the `check` name and `findings` link on CI failure (third failure of that check parks), `park` with a reason at a gate, or `merged` with the exact `head` after confirmed merge. This always routes to a separate cleanup. |
+| cleanup | `merged` after confirmed follow-up; include `epicClosed` and `release` IDs when applicable. A kickoff updates the packet record, not issue totals. |
+| park | `parked` with `reason` and `link` to the question on GitHub. A worker that already parked an issue returns this directly. A parked red repair ends selection. |
+| retro / report | `report` with the retro `link`, then `done` with `gates` (ordered strings containing links and proposal numbers). Use `[]` for none. |
 
-Write `merged`, `closed` (e.g. spike) or `parked` with issue number, PR if any, reason/question link and any epic/release IDs. For multiple affected issues save each separately before clearing `active`. A merged kickoff updates `kickoff`, not the issue counts. Keep non-issue gates on the milestone, kickoff or retro record. Save `next:wait` before presenting a kickoff, `next:retro` when no work remains, `next:report` with the retro link, and `next:done` with `active:null` at report delivery, preserving the ordered gates saved by the report worker. On a write/read failure don't compact or advance. Recover from GitHub and the last valid checkpoint; never guess missing approvals, review evidence or retry counts.
+`report` reads outcomes, gate references and the retro link. `retro` aggregates counts, review attempts, exceptions and measured usage. Only the respective workers need these views. Each attempt is recorded once; decisions are retained with their evidence, not overwritten on resume.
+
+## Recovery
+
+On interruption, verify the old worker has stopped **before** releasing its claim. Have select reconcile read-only with [GitHub](select.md). If still running or uncertain, stop; no timeout steals a live ticket. `recover <runId> <revision>` requires `evidence` (a short verified reference) and a route:
+
+- `cleanup` with `pr` for an already merged active PR, never another merge. `check` with `pr` if an interrupted build already opened a PR. `parked` with `link` and `reason` for an already posted question.
+- `answers` only for an outstanding `wait` with verified approval. Otherwise keep waiting. Record session decisions against their packet before recovery.
+- `resume` only for work still needed. Review and merge go back through checks. Reuse existing branches, comments and artifacts. Never repeat a side effect solely because its worker didn't return. If the interrupted action was completed, submit its verified outcome with the original ticket when available.
+
+Recovery fences out old tickets; it cannot cancel GitHub operations. The short-lived `run-state.json.lock` contains the writing helper's PID. If a crash leaves it behind, stop and have the operator confirm the writer is gone before removing just that lock. Never bypass it automatically. After a successful boundary write only `compact:true` requests a switch. Follow [rollover](rollover.md) on OMP; `handoff:null` means no continuation.

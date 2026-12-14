@@ -102,11 +102,25 @@ Requirements live in `docs/requirements.yaml` (JSON Schema validated), so script
 
 Ask for `xp-run` again in the same Git worktree. With Node and Git, it keeps a private [checkpoint](plugins/xp/skills/xp-run/references/checkpoint.md) under the worktree's Git directory, not in the checkout. It rechecks GitHub before continuing. Finish one run before starting a different scope in that worktree.
 
-The retro uses recorded exceptions and reports token usage only when the host supplies it.
+A run ID, a revision check and one active worker ticket prevent competing dispatches in the same worktree. A ticket cannot be completed twice. If a worker stops after merging, verify the PR on GitHub and resume cleanup, not another merge. Never take over an active worker. See [recovery and upgrades from 0.5](plugins/xp/skills/xp-run/references/checkpoint.md).
+
+The XP skills use dependency-free Node helpers to [rank eligible issues](plugins/xp/skills/xp-issues/SKILL.md#next-issue), [allocate requirement IDs](plugins/xp/skills/xp-refine/SKILL.md), check branch collisions, [evaluate current CI and protected paths](plugins/xp/skills/xp-ship/references/merge.md), and [prepare release notes](plugins/xp/skills/xp-ship/references/release.md). These helpers do not write to GitHub or grant approval. The retro counts outcomes, review rounds and measured token usage by issue and worker, including coverage when measurements are incomplete.
 
 ### Context management in `xp-run`
 
 XP checkpoints after the kickoff merges, after each completed or parked issue, when an epic finishes and at the final report. Overlapping boundaries count once. The checkpoint is written **before** requesting a context change. XP never requests one in the middle of a build or review.
+
+Set `Run options:` in the project's `## XP Workflow` section in AGENTS.md. Existing projects need no change. Example:
+
+```text
+Run options: `{\"strategy\":\"adaptive\",\"threshold\":70,\"workers\":{\"fix\":\"strong\"}}`
+```
+
+- `always` (default): request a switch at each boundary.
+- `adaptive`: request one at or above the measured context percentage (default 70), and always for milestone releases and milestone reports. Without a measurement, rely on the host between milestones.
+- `native`: checkpoint but leave all context switches to the host.
+
+Worker tiers default to `small` for selection, merge, cleanup, parking and reporting; `standard` for building, checks, fixes and retro; `strong` for kickoff, answers, refinement and review. Projects can override these and map tiers to permitted model IDs. Unsupported overrides inherit the current model. See [run options](plugins/xp/skills/xp-run/references/options.md).
 
 **OMP (optional, experimental):** open `/settings` → **Context** → **Compaction** → **Notes-backed context windows (experimental)**. The equivalent setting is `compaction.experimentalContextManagement: true`. It is off by default. Enabling it changes OMP's automatic context management for the session, not just XP. XP never changes this setting.
 

@@ -5,7 +5,8 @@ Copy everything between the markers into the project's AGENTS.md. Replace `<…>
 <!-- xp:begin -->
 ## XP Workflow
 
-This project uses the issue-driven XP workflow (xp-* skills). GitHub Issues are the single plan. This section holds the project's rules; change them here, not in the skills.
+GitHub Issues are the single plan. Change project rules here.
+Run options: `{}`
 
 ### Modes
 Default mode: `<autopilot | interview>`. Use it unless the user asks for another.
@@ -14,7 +15,7 @@ Default mode: `<autopilot | interview>`. Use it unless the user asks for another
 - **Headless:** autopilot inside a runner script (a bot). The runner owns git and GitHub: branches, commits, PRs, labels, comments and merges. The skill only changes files in its worktree, reports what the runner should do in the runner's result file, and stops after one skill. Never call `gh`, `git commit` or `git push`.
 
 ### Hand-over
-Every xp-* skill ends with these three lines and no other closing summary; details belong on the issue or PR:
+Standalone skills end with these lines. In `xp-run`, workers return only the assigned outcome:
 - **Result:** what changed, with links (issues, files, PR)
 - **Waiting on a human:** parked issues and open human gates, or "nothing"
 - **Next:** the next skill and issue, for example `xp-ship #12`

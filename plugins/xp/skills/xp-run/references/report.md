@@ -2,7 +2,7 @@
 
 Use the checkpoint helper's `report` view. Resolve issue titles, parked proposals, release notes and the retro record by reference. Reconcile outcomes with GitHub, include unresolved kickoff gates and outstanding milestone/tag decisions, and count each issue once. If no subagents or no context switch was available, say so. No raw worker logs. Report only measured token usage with coverage when available.
 
-Use the `retro` view for measured usage through the last completed worker. Every numbered item must also live on GitHub (parked comment, release proposal or retro record). Save `gates` as the list of exact links and proposal numbers in display order before returning the report. On recovery preserve that order so replies by number stay unambiguous. Return only this hand-over:
+Use the `retro` view for outcome counts and measured usage through the last completed worker. Every numbered item must also live on GitHub (parked comment, release proposal or retro record). Return `route:done` and `gates` as ordered strings with the exact links and proposal numbers alongside the report. Only the coordinator writes the checkpoint. Preserve that order on recovery. Show the user only this hand-over:
 
 ```markdown
 ## Run report
