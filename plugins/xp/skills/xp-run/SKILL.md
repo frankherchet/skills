@@ -2,7 +2,7 @@
 name: xp-run
 description: Run or resume an unattended XP scope with an approved kickoff, one worker at a time, independent review, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog".
 metadata:
-  version: "0.7.0"
+  version: "0.7.1"
   source: frankherchet/skills
 ---
 

@@ -18,6 +18,7 @@ function fake(items, options = {}) {
     pages(endpoint) { calls.push(endpoint); if (endpoint.includes('/milestones?')) return [{ number: 1, title: 'M1' }]; const dep = endpoint.match(/issues\/(\d+)\/dependencies/); if (dep) return options.dependencies?.[dep[1]] ?? []; const milestone = endpoint.match(/&milestone=(\d+)/); return items.filter(i => i.state === 'open' && (!milestone || i.milestone?.number === Number(milestone[1]))); },
     graphql(query, vars) {
       calls.push('graphql');
+      assert.doesNotMatch(query, /\\/, 'GitHub rejects a backslash between GraphQL fields');
       const repository = {};
       for (const [, alias, id, after] of query.matchAll(/(i\d+):issue\(number:(\d+)\)\s*\{\s*closedByPullRequestsReferences\(first:50,after:(.*?)\)/g)) {
         repository[alias] = { closedByPullRequestsReferences: options.references?.(Number(id), JSON.parse(after)) ?? page([]) };
