@@ -83,7 +83,7 @@ function associatePulls(issues, config, transport) {
         }
       }`;
     });
-    const query = `query($owner:String!,$name:String!) { repository(owner:$owner,name:$name) { ${fields.join('\\n')} } }`;
+    const query = `query($owner:String!,$name:String!) { repository(owner:$owner,name:$name) { ${fields.join('\n')} } }`;
     const result = transport.graphql(query, { owner, name });
     if (result.errors?.length) throw new Error('GitHub pull request association query failed');
     for (const [i, { issue, after }] of batch.entries()) {
