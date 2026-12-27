@@ -8,7 +8,7 @@ One batch of work, one batch of questions for the whole scope. Do not ask along 
 4. Run the [dependency preflight](../../xp-issues/references/graph.md) on all proposed epics and children, including known blockers from the plan not yet represented on GitHub. Include findings and independent ready issues in the packet. For unresolved findings post questions and proposed fixes **instead of an approval request**; keep the draft, resolve, refresh and reissue before approval. An unreadable graph is not clear.
 5. Commit (`Kickoff: <scope title>`), push and open a draft PR: `gh pr create --draft --base <default> --title "Kickoff: <scope title>" --body "<one line per epic>"`. Its diff is what gets approved.
 6. Post this packet as a comment on each epic. Then:
-   - **Policy `questions`, no human-only question, no dependency finding:** set criteria and ADRs to `accepted`, commit, push and mark the draft ready (`gh pr ready <pr>`). No decision label. Return `check` with the PR, epics and packet links; continue with step 2 of [Approval](approval.md).
+   - **Policy `questions`, no human-only question, pre-approval or retirement to decide, no dependency finding:** set criteria and ADRs to `accepted`, commit, push and mark the draft ready (`gh pr ready <pr>`). No decision label. Return `check` with the PR, epics and packet links; continue with step 2 of [Approval](approval.md).
    - **Otherwise:** add the decision label. Return `wait` with all packets and their links together for the coordinator to checkpoint and show in one message. No implementation before [Approval](approval.md).
 
 ```markdown
@@ -21,5 +21,7 @@ One batch of work, one batch of questions for the whole scope. Do not ask along 
 **Dependencies:** independent ready work, blockers, conflicts and proposed resolutions by number
 **Decided without you:** one line per assumption that changes what gets built
 **Questions:** numbered, each with a proposed answer, or "none"
+**Pre-approvals:** numbered on: #<n> may change <exact protected paths> and add <packages>, because …; or "none"
+**Retire:** numbered on: REQ-NNN, replaced by REQ-NNN; or "none"
 **To approve:** answer the questions; "ok" accepts every proposal. Without a wait: "not needed, no open questions"
 ```

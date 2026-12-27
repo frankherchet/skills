@@ -37,7 +37,7 @@ Then use these prompts **in your agent**, not in a shell. The rest of this guide
 
 Review the proposed [project rules](skills/xp-setup/references/agents-section.md). Setup records them under `## XP Workflow` in `AGENTS.md`, maps or creates GitHub labels, and sets up the requirements file and schema. It also identifies the architecture document and where to keep architecture decision records (ADRs). Run `xp-setup` again to change a project rule. **Human merge policy means you review and merge every PR, including the kickoff PR.** For hands-off delivery choose the `agent` merge policy and `"kickoff":"questions"`.
 
-**Upgrading to 0.8:** existing projects keep approving every kickoff until you ask: “Update XP with `xp-setup` and set the kickoff policy to `questions`.”
+**Upgrading from 0.8 or earlier:** existing projects keep their old gates until you ask: “Update XP with `xp-setup` and set the kickoff policy to `questions`.”
 
 ## Workflow overview
 
@@ -108,6 +108,8 @@ The `kickoff` run option decides when a kickoff waits for you:
 |---|---|
 | `questions` (proposed by setup) | Only for questions the agent [cannot answer and must not guess](skills/xp-refine/references/child.md#human-only-questions), or unresolved dependency findings. Otherwise it accepts its criteria, records its assumptions and starts building. |
 | `approve` (when the option is absent) | At every kickoff. |
+
+The packet also asks for decisions that would otherwise interrupt delivery: **pre-approvals** (issue #12 may change `package.json` and its lockfile to add one named package) and **requirements to retire**.
 
 Either way the agent prepares **one draft PR for the scope** and posts a packet on each epic. Review the actual diff, goals, exclusions, assumptions, proposed answers and dependency findings. Future implementation is not part of this PR.
 
@@ -217,8 +219,8 @@ flowchart TD
 
 - **Local checks:** full suite, lint, criterion coverage, scope, affected callers, requirement ID collisions, documentation and the project's Definition of Done. Reuse passing results only for the same commit in the same context.
 - **Review:** the reviewer gets the issue, PR and expected head, not the author's conversation. Without subagents, the documented fallback is an inline review from the diff and criteria; the report discloses the limitation. After two fix rounds, further blocking findings park the issue.
-- **CI and protection:** missing or ambiguous evidence blocks an agent merge. A skipped job counts only under a pre-existing, verified exception for this diff. Three failures of the same check park the issue. Unattended agents never merge protected paths or bypass branch protection.
-- **Cleanup:** confirm the merge before closing work. For a normal PR, `Closes #12` links the issue, cleanup removes its status label and checks the parent. When a milestone has no open issues, XP prepares release notes. Closing the milestone and tagging a release remain human decisions.
+- **CI and protection:** missing or ambiguous evidence blocks an agent merge. A skipped job counts only under a pre-existing, verified exception for this diff. Three failures of the same check park the issue. Unattended agents merge protected paths only with a [pre-approval](skills/xp-ship/references/merge.md#pre-approval) for that issue, those exact paths and packages, and never bypass branch protection.
+- **Cleanup:** confirm the merge before closing work. For a normal PR, `Closes #12` links the issue, cleanup removes its status label and checks the parent. When a milestone has no open issues, XP prepares release notes and, under `"kickoff":"questions"`, closes it; you can reopen it. Tagging a release remains a human decision.
 
 Details: [checks](skills/xp-ship/references/checks.md) · [review](skills/xp-ship/references/review.md) · [merge evidence](skills/xp-ship/references/merge.md) · [release notes](skills/xp-ship/references/release.md)
 
@@ -239,9 +241,9 @@ flowchart TD
     Wait -->|Trusted reply| Kick[Recheck scope and follow kickoff approval]
 ```
 
-People answer what the agent cannot settle, retire requirements, close milestones and decide any additional project gates. Under `"kickoff":"approve"` they also approve every kickoff, agent-written criteria and ADRs. After the kickoff nothing waits for you: an issue that needs a decision is parked, the rest is delivered. A parked epic holds back its children. A parked default-branch repair stops selection rather than allowing unrelated work to proceed.
+People answer what the agent cannot settle, pre-approve protected changes, retire requirements, tag releases and decide any additional project gates. Under `"kickoff":"approve"` they also approve every kickoff, agent-written criteria and ADRs, and close milestones. After the kickoff nothing waits for you: an issue that needs a decision is parked, the rest is delivered. A parked epic holds back its children. A parked default-branch repair stops selection rather than allowing unrelated work to proceed.
 
-Answer the **numbered proposals in the latest report**, for example: “1: use header-only CSV. 2: leave the milestone open. Then run the remaining ready issues.” Use “ok” only if you accept **every** proposal. A decision to merge does not prove a merge happened. See [handling parked issues](skills/xp-issues/references/parked.md).
+Answer the **numbered proposals in the latest report**, for example: “1: use header-only CSV. 2: do not tag a release yet. Then run the remaining ready issues.” Use “ok” only if you accept **every** proposal. A decision to merge does not prove a merge happened. See [handling parked issues](skills/xp-issues/references/parked.md).
 
 ## Checkpoints and recovery
 

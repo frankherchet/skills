@@ -2,7 +2,7 @@
 name: xp-run
 description: Deliver an XP scope unattended. Asks open questions once at the kickoff, then builds, reviews and merges with one worker at a time, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog", or after xp-refine.
 metadata:
-  version: "0.8.0"
+  version: "0.9.0"
   source: frankherchet/skills
 ---
 
@@ -32,7 +32,7 @@ Keep looping within the turn. Between workers never ask “shall I continue?”,
 | build | `xp-implement` or `xp-bugfix`, then [checks and PR](../xp-ship/references/checks.md). |
 | check / fix | [Check](../xp-ship/references/checks.md) the existing PR; for fix address verified findings test-first and push. For kickoff use [Approval](references/approval.md). |
 | review | Fresh independent [review](../xp-ship/references/review.md) at the checked head. For kickoff compare with [approved packets](references/approval.md). Map verdict to `approve`, `fix` or `check`. |
-| merge | [Step 4](../xp-ship/references/merge.md) only. Require current independent approval, deterministic evidence check, exact head and branch protection. Never merge protected paths or under human policy. |
+| merge | [Step 4](../xp-ship/references/merge.md) only. Require current independent approval, deterministic evidence check, exact head and branch protection. Never merge under human policy, or protected paths without a verified human pre-approval. |
 | cleanup | After confirmed merge perform only missing [steps 5–6](../xp-ship/references/merge.md), or [kickoff cleanup](references/approval.md) instead. |
 | park | Post the question, evidence and proposed answer once; add the decision label. Return `parked` and the link. Do not start children of parked epics. |
 | retro | [Run retro](../xp-retro/references/run.md) once, using the helper's read-only views. |

@@ -36,6 +36,30 @@ test('protected paths cover both sides of paginated renames and incomplete diff 
   e.diff.total = 2; delete e.diff.pages[1][0].previous_filename; assert.equal(assess(e).route, 'park');
 });
 
+test('a pre-approval covers only its issue, exact paths and named packages, and replaces no other gate', () => {
+  const approved = () => {
+    const e = evidence();
+    e.protectedPaths = ['**/package.json', '**/package-lock.json', '.github/'];
+    e.diff.total = 2;
+    e.diff.pages = [[{ filename: 'package.json', status: 'modified' }, { filename: 'package-lock.json', status: 'modified' }]];
+    return Object.assign(e, { issue: 12, newPackages: ['papaparse'],
+      approval: { issue: 12, ref: '#12-reply', paths: ['package.json', 'package-lock.json'], packages: ['papaparse'] } });
+  };
+  assert.equal(assess(approved()).route, 'merge');
+  for (const change of [
+    x => delete x.approval, x => x.approval.issue = 13, x => delete x.issue, x => x.approval.ref = '',
+    x => x.approval.paths = ['package.json'], x => x.approval.paths = ['**'], x => delete x.approval.packages,
+    x => delete x.newPackages, x => x.newPackages.push('left-pad'),
+    x => { x.diff.total = 3; x.diff.pages[0].push({ filename: '.github/workflows/ci.yml', status: 'modified' }); },
+    x => { x.diff.pages[0][0] = { filename: 'package.json', previous_filename: 'old/package.json', status: 'renamed' }; },
+    x => x.policy = 'human',
+  ]) {
+    const e = approved(); change(e); assert.equal(assess(e).route, 'park', String(change));
+  }
+  const failing = approved(); failing.ci.checks[0].conclusion = 'failure'; assert.equal(assess(failing).route, 'fix');
+  const stale = approved(); stale.review.head = 'old'; assert.equal(assess(stale).route, 'check');
+});
+
 test('missing, failed, unknown, duplicate, pending and unestablished CI never merge', () => {
   for (const state of ['failure', 'cancelled', 'timed_out', 'neutral', 'skipped']) {
     const e = evidence(); e.ci.checks[0].conclusion = state;

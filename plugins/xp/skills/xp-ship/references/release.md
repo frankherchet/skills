@@ -13,6 +13,14 @@
    - Correct totals (#14)
    ```
    Empty groups are omitted. Save the output as the release notes only after reviewing it; the helper does not create releases or change GitHub.
-2. Closing the milestone is a human gate, and so is the release tag if the project tags releases (`gh release create <tag> --notes-file <file>`). In interview mode ask the user; in autopilot put both under "Waiting on a human" in the hand-over, with the release notes.
+2. **Close the milestone.** Close it yourself if the [kickoff policy](../../xp-run/references/options.md#kickoff-policy) is `questions`, AGENTS.md does not list closing a milestone as a human gate, the release notes are saved and a fresh read shows no open issue in it (a parked issue is open):
+   ```bash
+   gh api repos/{owner}/{repo}/milestones/<number> --jq .open_issues   # must be 0
+   gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed
+   ```
+   Report it as done; `-f state=open` undoes it. Otherwise it is a human gate.
+3. **Release tag:** always a human gate, if the project tags releases (`gh release create <tag> --notes-file <file>`), because it can publish or deploy.
 
-In `xp-run`, save release notes and proposals once on the milestone (preserve its description) and return the reference. Never close or tag without human approval.
+For a human gate ask the user in interview mode; in autopilot put it under "Waiting on a human" in the hand-over, with the release notes.
+
+In `xp-run`, save release notes and proposals once on the milestone (preserve its description) and return the reference. Never tag without human approval.

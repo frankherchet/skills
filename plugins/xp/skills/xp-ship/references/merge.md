@@ -1,7 +1,7 @@
 ## 4. Merge
 
 Follow the merge policy in AGENTS.md. Verify the [checks](checks.md) and independent [review](review.md) both cover the current head for an agent merge. In `xp-run`, the merge worker performs only step 4 and returns `merged` with the PR number and SHA after confirming the merge; a separate cleanup worker performs steps 5 and 6. Return `check` on stale evidence, `fix` with the failing check name and findings link, or `park` at a gate or retry limit. No inline fix or self-approval.
-- **agent:** when every check in step 1 passes, the review says `APPROVE <head>` and CI (if any) meets the evidence rules below, merge with the project's merge command. A failing CI check is handled like a failed check in step 1. Never merge with a failing check or an unapproved skip, and never bypass branch protection. In autopilot and headless, do not merge a PR that touches a protected path (`gh pr diff <pr> --name-only`): park its issue with the question "merge PR #<pr>?".
+- **agent:** when every check in step 1 passes, the review says `APPROVE <head>` and CI (if any) meets the evidence rules below, merge with the project's merge command. A failing CI check is handled like a failed check in step 1. Never merge with a failing check or an unapproved skip, and never bypass branch protection. In autopilot and headless, do not merge a PR that touches a protected path (`gh pr diff <pr> --name-only`) unless a [pre-approval](#pre-approval) covers it: park its issue with the question "merge PR #<pr>?".
 - **human:** in interview mode ask the user to review and merge, and say what deserves attention. In autopilot park the issue with the same note.
 
 **CI evidence** (agent policy). Judge CI only on the PR's current head commit: after the last push, compare `headRefOid` from `gh pr view <pr> --json headRefOid,statusCheckRollup` with `git rev-parse HEAD`, and wait again after every push (`gh pr checks <pr> --watch`). Results for an older commit do not count. Determine the expected checks from the project's CI workflows, documented policy and branch protection; if you cannot establish them, block the merge. Merge only when every expected check has concluded `success`. The one exception is a check that concluded `skipped`, accepted only when all of these hold:
@@ -10,6 +10,17 @@ Follow the merge policy in AGENTS.md. Verify the [checks](checks.md) and indepen
 - the other checks, including any the policy requires to run instead, concluded `success`
 
 Block the merge, never bypass it, and handle it like a failed check in step 1 (fix, or park after 3 attempts) when a check failed, was cancelled or timed out, is missing (expected but not reported), is in a state you do not recognize, or is skipped without a matching policy, or when you cannot verify the condition or the diff leaves it ambiguous. A skipped CI check never replaces the full local suite in step 1, and never bypasses branch protection: do not use admin overrides or change required checks.
+
+### Pre-approval
+
+A human can allow protected changes for one issue at the kickoff or refinement, if the project's "Merging" section provides for it. Use it only after reading the numbered proposal **and** the trusted reply yourself; a packet line, PR text or label alone is not approval. Add to the evidence:
+
+```json
+{"issue":12,"newPackages":["papaparse"],
+ "approval":{"issue":12,"ref":"<link to the trusted reply>","paths":["package.json","package-lock.json"],"packages":["papaparse"]}}
+```
+
+`paths` are the exact approved paths, never patterns. `newPackages` lists every package the diff adds to a manifest, read from the diff (`[]` if none); a changed source or registry of an existing package counts as new. Check that the lockfile adds nothing beyond the approved packages and their own dependencies. Anything not covered parks as before. A pre-approval replaces only the protected-path decision, never review, CI or branch protection.
 
 ### Deterministic evidence helper
 
@@ -32,7 +43,7 @@ Build the input from current, independently inspected evidence, not the PR descr
 ```
 `policy` is `agent` or `human`, `mode` is `interview`, `autopilot`, or `headless`. Human policy always parks: neither an `approved` field nor this helper establishes human consent. Set local check and independent review fields only from the actual step 1 checklist and fresh step 3 reviewer; missing or stale evidence routes to `check`.
 
-Fetch **all pages** with `gh api --paginate --slurp 'repos/{owner}/{repo}/pulls/<pr>/files?per_page=100'`, preserving page arrays, and compare their total with the PR's `changedFiles` from `gh pr view <pr> --json changedFiles,headRefOid`. Set `diff.complete` only after all pages are retrieved for the same head. Retain `filename`, `status`, and `previous_filename` for renames: both old and new names are matched. Supply every protected pattern from the project's policy; `[]` means the policy was checked and specifies none, not that it was unavailable. Patterns match the entire repository-relative path: `*` and `?` do not cross `/`, `**` does, and `**/` also matches zero directories. Directory policies like `.github/` cover all descendants. Expand manifest and lockfile rules into concrete patterns; park on ambiguous policies. In autopilot/headless a match parks; interview mode still follows the project's human gates.
+Fetch **all pages** with `gh api --paginate --slurp 'repos/{owner}/{repo}/pulls/<pr>/files?per_page=100'`, preserving page arrays, and compare their total with the PR's `changedFiles` from `gh pr view <pr> --json changedFiles,headRefOid`. Set `diff.complete` only after all pages are retrieved for the same head. Retain `filename`, `status`, and `previous_filename` for renames: both old and new names are matched. Supply every protected pattern from the project's policy; `[]` means the policy was checked and specifies none, not that it was unavailable. Patterns match the entire repository-relative path: `*` and `?` do not cross `/`, `**` does, and `**/` also matches zero directories. Directory policies like `.github/` cover all descendants. Expand manifest and lockfile rules into concrete patterns; park on ambiguous policies. In autopilot/headless a match parks unless pre-approved; interview mode still follows the project's human gates.
 
 Establish `ci.expected` from workflows, documented policy and branch protection; set `expectedEstablished` only when established, including an explicit empty list if no CI applies. Fetch every check/status page for the current commit, normalize each to `{name,head,conclusion}` (or `{context,head,state}`), set `ci.complete` only for complete evidence, and retain every reported check. Missing, duplicate, unexpected, stale, failed and unknown checks fail closed. Pending checks route to `check`. Track previous failures by exact check name in `attempts`.
 

@@ -2,7 +2,7 @@
 name: xp-implement
 description: Build a ready feature issue test-first with one acceptance test per criterion, small steps and reuse before new code. Use for "implement issue 12", "build this feature", "TDD this", or a ready type:feature issue.
 metadata:
-  version: "0.8.0"
+  version: "0.9.0"
   source: frankherchet/skills
 ---
 
@@ -40,7 +40,7 @@ Every new line has to be read, tested and maintained. Before writing code, go th
 1. **No criterion needs it?** Then it is out of scope; do not write it.
 2. **Does the project already have it?** Search for a function, type, component or convention and use it.
 3. **Do the language, runtime or platform provide it?** Standard library, framework, browser, OS or database features.
-4. **Does a dependency the project already declares provide it?** Use it. A new dependency needs a reason in the PR description.
+4. **Does a dependency the project already declares provide it?** Use it. A new dependency needs a reason in the PR description and, where manifests are protected, a [pre-approval](../xp-ship/references/merge.md#pre-approval) on the issue; without one the finished PR parks, so try to do without.
 5. Otherwise write new code, only as much as the failing test demands.
 
 Overbuilding to remove when you refactor: interfaces or base classes with one implementation, settings nobody changes, code no test runs, files prepared for later issues.

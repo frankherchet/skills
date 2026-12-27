@@ -2,7 +2,7 @@
 name: xp-ship
 description: Check, review, merge and close finished work. Runs tests, traceability, scope and Definition of Done checks, opens the pull request, gets an independent review, merges, writes release notes. Use for "ship it", "open a PR", "is this done", "release the milestone", or after xp-implement or xp-bugfix.
 metadata:
-  version: "0.8.0"
+  version: "0.9.0"
   source: frankherchet/skills
 ---
 
@@ -21,7 +21,7 @@ Work counts as done when it is checked, merged and closed, not when the code com
 
 1. [Check and open the PR](references/checks.md). In a run the build worker stops here.
 2. [Independent review](references/review.md) for agent merges. Fix findings, repeat checks and obtain fresh review. For human policy skip agent review.
-3. [Merge and follow-up](references/merge.md). Never bypass CI, protected paths or human gates. Fix failed checks under the same retry limits; a changed head needs new checks and review.
+3. [Merge and follow-up](references/merge.md). Never bypass CI, protected paths (beyond a human pre-approval) or human gates. Fix failed checks under the same retry limits; a changed head needs new checks and review.
 4. [Release notes and approvals](references/release.md) only for the last open issue of a milestone.
 
 ## Hand-over

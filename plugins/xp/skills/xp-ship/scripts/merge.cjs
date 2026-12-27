@@ -31,8 +31,18 @@ function assess(input) {
     return new RegExp(regex + '$', 's');
   });
   const paths = files.flatMap(f => f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
-  const protectedFile = paths.find(path => patterns.some(pattern => pattern.test(path)));
-  if (protectedFile && input.mode !== 'interview') return result('park', 'protected path requires human merge decision', { path: protectedFile });
+  const protectedFiles = paths.filter(path => patterns.some(pattern => pattern.test(path)));
+  if (protectedFiles.length && input.mode !== 'interview') {
+    // A human pre-approval covers one issue, exact paths (no patterns) and named new packages.
+    const names = list => Array.isArray(list) && list.every(n => typeof n === 'string' && n);
+    const { approval, issue, newPackages } = input;
+    const valid = approval && Number.isSafeInteger(issue) && issue > 0 && approval.issue === issue && typeof approval.ref === 'string' && approval.ref && names(approval.paths) && names(approval.packages);
+    const uncovered = protectedFiles.find(path => !valid || !approval.paths.includes(path));
+    if (uncovered) return result('park', 'protected path requires human merge decision', { path: uncovered });
+    if (!names(newPackages)) return result('park', 'new packages not established');
+    const extra = newPackages.find(name => !approval.packages.includes(name));
+    if (extra) return result('park', 'new package requires human merge decision', { package: extra });
+  }
   const ci = input.ci;
   if (!ci || ci.head !== sha) return result('check', 'CI evidence missing or stale');
   if (ci.expectedEstablished !== true || !Array.isArray(ci.expected) || !Array.isArray(ci.checks) || ci.expected.some(n => typeof n !== 'string' || !n) || new Set(ci.expected).size !== ci.expected.length) return result('park', 'expected CI checks not established');
