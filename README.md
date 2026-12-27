@@ -79,6 +79,8 @@ This installs just the skills, without session-start hooks. memento still works:
 
 [XP user guide](plugins/xp/README.md) · [Workflow diagrams](plugins/xp/README.md#workflow-overview) · [Configuration](plugins/xp/README.md#model-routing) · [Troubleshooting](plugins/xp/README.md#troubleshooting)
 
+**The principle:** you refine once at the start and answer what only you can know. The agent then builds, reviews, merges and reports without further prompts. [Read how it works](plugins/xp/README.md#the-principle) or follow [one feature from start to finish](plugins/xp/README.md#one-feature-from-start-to-finish).
+
 Follow a milestone from planning to release, see where a human decides, and learn how to resume an interrupted run.
 
 | Skill | Job |
@@ -108,7 +110,7 @@ The XP skills use dependency-free Node helpers to [rank eligible issues](plugins
 
 [Issue collection](plugins/xp/skills/xp-issues/references/collection.md) limits reads to a milestone or explicit issue numbers, plus a red-default-branch repair even outside scope. It revalidates local metadata against GitHub and discovers open PRs via closing references. A single linked PR routes to checks rather than a duplicate build; competing PRs stop selection. Plain mentions do not establish ownership. Verify the winner live before claiming. The cache never provides merge evidence.
 
-Before requesting kickoff approval, [check the dependency graph](plugins/xp/skills/xp-issues/references/graph.md). The packet lists independent ready work, cycles, unknown or out-of-scope blockers, priority inversions and work waiting on human decisions. Resolve findings and recheck after changes. For external runners, the [answers-to-check transition](plugins/xp/skills/xp-run/references/checkpoint.md#kickoff-preflight) now requires a fresh dependency snapshot. Even a clear graph cannot replace approval. Work remains sequential.
+Before a kickoff goes ahead, [check the dependency graph](plugins/xp/skills/xp-issues/references/graph.md). The packet lists independent ready work, cycles, unknown or out-of-scope blockers, priority inversions and work waiting on human decisions. Resolve findings and recheck after changes. For external runners, the [answers-to-check transition](plugins/xp/skills/xp-run/references/checkpoint.md#kickoff-preflight) and the kickoff-to-check transition require a fresh dependency snapshot. A clear graph alone never lets a kickoff proceed: it also needs human approval or, under `"kickoff":"questions"`, a packet with nothing left to decide. Work remains sequential.
 
 ### Measuring a run
 
@@ -118,10 +120,10 @@ Run `node <installed-xp-run>/scripts/state.cjs retro` in the worktree to inspect
 
 XP checkpoints after the kickoff merges, after each completed or parked issue, when an epic finishes and at the final report. Overlapping boundaries count once. The checkpoint is written **before** requesting a context change. XP never requests one in the middle of a build or review.
 
-Set `Run options:` in the project's `## XP Workflow` section in AGENTS.md. Existing projects need no change. Example:
+Set `Run options:` in the project's `## XP Workflow` section in AGENTS.md. Keep the `kickoff` key when changing other options; without it every kickoff waits for approval. Example:
 
 ```text
-Run options: `{"strategy":"adaptive","threshold":70,"workers":{"fix":"strong"}}`
+Run options: `{"kickoff":"questions","strategy":"adaptive","threshold":70,"workers":{"fix":"strong"}}`
 ```
 
 - `always` (default): request a switch at each boundary.
@@ -149,7 +151,7 @@ Codex CLI and Copilot CLI use their normal subagent settings unless configured. 
 To route fixes as `strong` and request Sonnet for that tier only on Claude Code, set this line under `## XP Workflow` in `AGENTS.md`:
 
 ```text
-Run options: `{"workers":{"fix":"strong"},"hostModels":{"claude":{"strong":"sonnet"}}}`
+Run options: `{"kickoff":"questions","workers":{"fix":"strong"},"hostModels":{"claude":{"strong":"sonnet"}}}`
 ```
 
 For each tier, `hostModels` (`omp`, `claude`, `codex`, `copilot`) takes precedence over shared `models`, then host defaults. Combine these keys with any [existing run options](plugins/xp/skills/xp-run/references/options.md) in one JSON object. A resumed run keeps its options but resolves the host again.

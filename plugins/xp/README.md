@@ -2,11 +2,55 @@
 
 Use XP to take a feature, bug, epic or milestone from a GitHub issue to a reviewed pull request. You refine at the start and answer what the agent cannot know; it then builds, reviews, merges and reports by itself. You are **on** the loop, not **in** it.
 
+**Start here:** [The principle](#the-principle) · [One feature from start to finish](#one-feature-from-start-to-finish)
+
 **First run:** [Get started](#getting-started) · [Workflow overview](#workflow-overview) · [Issue lifecycle](#issue-lifecycle) · [Kickoff and approval](#kickoff-and-approval)
 
 **During a run:** [Autopilot](#autopilot) · [Test-driven development](#test-driven-development) · [Review and merge](#review-and-merge) · [Human decisions](#human-decisions)
 
 **Operations:** [Checkpoints and recovery](#checkpoints-and-recovery) · [Model routing](#model-routing) · [Metrics and retro](#metrics-and-retro) · [Troubleshooting](#troubleshooting)
+
+## The principle
+
+XP works like a small software factory: **you refine once at the start, the agent delivers.** You decide what gets built and answer what only you can know. Everything after that runs without prompts, and you read one report at the end.
+
+```mermaid
+flowchart LR
+    Goal[You: goal] --> Refine[Agent: refine and collect questions]
+    Refine --> Ask{Anything only you can decide?}
+    Ask -->|Yes, one batch| Answer[You: answer]
+    Ask -->|No| Deliver
+    Answer --> Deliver[Agent: build, check, review, merge]
+    Deliver -->|Next issue| Deliver
+    Deliver --> Report[Agent: run report]
+    Report --> Read[You: read, answer what was parked]
+```
+
+1. **Questions come first and together.** The agent answers what it can from code, docs, history and convention. It asks only if none of these settles a question and a wrong guess would be expensive, for example on scope, security, money, user data or anything hard to undo.
+2. **Assumptions are visible.** Whatever it decides alone is written down and listed in the report under “Decided without you”.
+3. **Later questions never stop the line.** If one issue needs you after all, it is parked with a proposed answer and the agent moves on to the next eligible issue.
+4. **Autonomy rests on checks, not on trust.** Every criterion has a test, a reviewer who did not write the code approves the exact commit, and CI must be green. Two failed fix rounds after review park the issue.
+5. **The rules are yours.** The agent never loosens its own limits. Merge policy, protected paths and gates change only with your approval.
+
+This needs three settings, which `xp-setup` proposes: mode `autopilot`, merge policy `agent` and `"kickoff":"questions"`. With other values the same workflow stops at more points for you.
+
+## One feature from start to finish
+
+An illustrative run with those settings:
+
+1. **You:** “Refine issue #12: export filtered orders as CSV.”
+2. **The agent** reads the code, writes criteria such as `REQ-012.1` (only matching orders) and `REQ-012.2` (no matches produce a header-only file), then asks once:
+   > 1. May support staff export customer email addresses? Proposed: no.
+   > 2. Pre-approval: #12 may change `package.json` and `package-lock.json` to add `papaparse`, because no existing package writes CSV. Proposed: yes.
+   > 3. Retire REQ-005 (“export all orders”), replaced by REQ-012. Proposed: yes.
+3. **You:** “ok”. That accepts every proposal. With nothing to ask, steps 2 and 3 are skipped.
+4. **The agent** builds test-first, opens the PR, has it reviewed independently, waits for CI, merges and closes the issue. You do not type “implement” or “ship”.
+5. **You read the report:**
+   > **Result:** 1 merged, 0 closed without PR, 0 parked. #12 merged with PR #31\
+   > **Decided without you:** dates use ISO 8601, like the existing reports\
+   > **Waiting on a human:** nothing
+
+For an epic or milestone, the questions for all its issues come together in one [kickoff](#kickoff-and-approval), followed by the same delivery issue by issue.
 
 ## Getting started
 
@@ -31,11 +75,11 @@ omp plugin install xp@frank-skills
 
 Then use these prompts **in your agent**, not in a shell. The rest of this guide follows the same example; issue and PR numbers are illustrative.
 
-1. **Configure:** “Set up XP here. Show me the detected test and lint commands, trusted accounts and protected paths. Use human merges for now.”
+1. **Configure:** “Set up XP here. Show me the detected test and lint commands, trusted accounts and protected paths. Use agent merges and ask me only at the start.” To build trust first, say “Use human merges for now” instead.
 2. **Plan:** “Plan a milestone called Reporting v1. Create an epic for exporting filtered orders as CSV. Leave scheduled exports out of scope.”
 3. **Run:** “Run the Reporting v1 milestone with `xp-run`. Ask me what you cannot decide, then deliver.”
 
-Review the proposed [project rules](skills/xp-setup/references/agents-section.md). Setup records them under `## XP Workflow` in `AGENTS.md`, maps or creates GitHub labels, and sets up the requirements file and schema. It also identifies the architecture document and where to keep architecture decision records (ADRs). Run `xp-setup` again to change a project rule. **Human merge policy means you review and merge every PR, including the kickoff PR.** For hands-off delivery choose the `agent` merge policy and `"kickoff":"questions"`.
+Review the proposed [project rules](skills/xp-setup/references/agents-section.md). Setup records them under `## XP Workflow` in `AGENTS.md`, maps or creates GitHub labels, and sets up the requirements file and schema. It also identifies the architecture document and where to keep architecture decision records (ADRs). Run `xp-setup` again to change a project rule. **Human merge policy means you review and merge every PR, including the kickoff PR.** For hands-off delivery use the three settings from [the principle](#the-principle).
 
 **Upgrading from 0.8 or earlier:** existing projects keep their old gates until you ask: “Update XP with `xp-setup` and set the kickoff policy to `questions`.”
 
@@ -109,7 +153,7 @@ The `kickoff` run option decides when a kickoff waits for you:
 | `questions` (proposed by setup) | Only for questions the agent [cannot answer and must not guess](skills/xp-refine/references/child.md#human-only-questions), or unresolved dependency findings. Otherwise it accepts its criteria, records its assumptions and starts building. |
 | `approve` (when the option is absent) | At every kickoff. |
 
-The packet also asks for decisions that would otherwise interrupt delivery: **pre-approvals** (issue #12 may change `package.json` and its lockfile to add one named package) and **requirements to retire**.
+The packet also asks for decisions that would otherwise interrupt delivery, and waits for them under either value: **pre-approvals** (issue #12 may change `package.json` and its lockfile to add one named package) and **requirements to retire**.
 
 Either way the agent prepares **one draft PR for the scope** and posts a packet on each epic. Review the actual diff, goals, exclusions, assumptions, proposed answers and dependency findings. Future implementation is not part of this PR.
 
@@ -118,7 +162,7 @@ flowchart TD
     Draft[Refine children on the kickoff branch] --> Graph{Dependency check clear?}
     Graph -->|No or unknown| Questions[Keep draft and ask for resolutions]
     Questions -->|Update plan and refresh data| Graph
-    Graph -->|Yes| Need{Open question or policy approve?}
+    Graph -->|Yes| Need{Anything to decide or policy approve?}
     Need -->|No| Ship
     Need -->|Yes| Packet[Show all packets and the draft diff]
     Packet --> Wait[Wait for a trusted reply]
@@ -137,7 +181,7 @@ Under `approve`, a reply to a blockers-only packet resolves questions; it does *
 
 ## Autopilot
 
-Choose a milestone, an epic or all ready issues. The coordinator gives one worker a short assignment, records its outcome and chooses the next role from the saved state. A worker ticket authorizes one step, not the whole run.
+Choose a milestone, an epic, single issues or all ready issues. `xp-refine` starts a run for the issues it has just refined. The coordinator gives one worker a short assignment, records its outcome and chooses the next role from the saved state. A worker ticket authorizes one step, not the whole run.
 
 ```mermaid
 sequenceDiagram
@@ -304,10 +348,10 @@ Codex CLI and Copilot CLI use host defaults unless configured. OMP values are ro
 **Configuration example:** under `## XP Workflow` in the target project's `AGENTS.md`, keep a single `Run options:` line. Merge these keys with any existing settings:
 
 ```text
-Run options: `{"strategy":"adaptive","threshold":70,"workers":{"fix":"strong"},"hostModels":{"claude":{"strong":"sonnet"}}}`
+Run options: `{"kickoff":"questions","strategy":"adaptive","threshold":70,"workers":{"fix":"strong"},"hostModels":{"claude":{"strong":"sonnet"}}}`
 ```
 
-This selects adaptive context management, promotes fixes to `strong` on all hosts and requests Sonnet for **all** strong workers on Claude Code only. For defaults, replace the JSON object with `{}` and keep the backticks. A resumed run keeps the original options but resolves the current host again. See [options](skills/xp-run/references/options.md) and [routing precedence](skills/xp-run/references/routing.md).
+This asks you only at the start, selects adaptive context management, promotes fixes to `strong` on all hosts and requests Sonnet for **all** strong workers on Claude Code only. Keep the `kickoff` key when you change other options: without it every kickoff waits for approval again. `{"kickoff":"questions"}` alone keeps the defaults for everything else. A resumed run keeps the original options but resolves the current host again. See [options](skills/xp-run/references/options.md) and [routing precedence](skills/xp-run/references/routing.md).
 
 ## Metrics and retro
 
@@ -343,6 +387,9 @@ Elapsed time runs from claim to finish, not CPU time. Distinguish requested mode
 | A ready issue is skipped. | Check its parent, decision label, assignee, scope and open dependencies. Look for an unfinished review or red default branch first. Ask “Why wasn't #12 selected?” |
 | A kickoff is still waiting after a reply. | Check that the reply came from a trusted source, addressed an approval packet rather than blockers, and still matches the diff. Confirm the kickoff PR has actually merged before expecting child work. |
 | Two PRs claim the same issue. | Resolve the conflicting closing references on GitHub, then reselect. Do not open a third PR. |
+| The agent still stops after refinement or at every kickoff. | Check `## XP Workflow` in the project's `AGENTS.md`: mode `autopilot` and `"kickoff":"questions"` in `Run options:`. Projects set up before 0.9 need the `xp-setup` update. |
+| Every PR waits for you. | The merge policy is `human`. Ask `xp-setup` to change it to `agent`. |
+| A PR with a new package was parked. | The need was not foreseen at the kickoff, or the PR goes beyond the pre-approval. Answer the numbered proposal in the report. |
 | CI looks green but the merge is blocked. | Compare the current head with the reviewed SHA. Check protected paths, required jobs, skip policy, merge policy and branch protection. Never weaken a rule just to merge. |
 | A session stopped after a merge. | Resume in the same worktree. Verify the merge and finish cleanup only. If a ticket is busy, establish that the old worker has stopped before recovery. |
 | No token count or context switch appears. | Check host measurement support, strategy and coverage. A successful checkpoint does not require either telemetry or a context switch. |
