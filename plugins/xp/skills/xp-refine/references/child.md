@@ -26,4 +26,6 @@ Also ask up front what would otherwise park a finished PR or need a decision lat
 - **Pre-approval:** the issue needs a protected path or a new package. Name the issue, the exact paths (manifest and lockfile), the packages and why nothing existing does the job. First try to do without. Only if the project's "Merging" section provides for pre-approval.
 - **Retire a requirement:** the feature replaces behavior an accepted requirement describes. Search the requirements file for it and propose `obsolete`, naming old and new ID. After the yes set it on the refinement branch and name it on the issue, so the build removes the old behavior and its tests.
 
+Ask as described in [Ask so the human can answer](questions.md), in the session, a packet or a parked comment.
+
 Post the granted proposals with the reply on the issue they concern. Decide everything else and record it in one line as an assumption, in the packet or on the issue. A project gate in AGENTS.md is always human-only. Never drop or play down a human-only question to keep going.

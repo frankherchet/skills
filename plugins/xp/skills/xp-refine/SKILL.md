@@ -2,7 +2,7 @@
 name: xp-refine
 description: Make issues ready to build. Works out stakeholder interests and failure conditions, writes testable criteria into the requirements file, maps epics, and runs spikes that end in an ADR. Then hands over to delivery. Use for "refine", "groom the backlog", "write acceptance criteria", "spike", or a status:refining issue.
 metadata:
-  version: "0.9.0"
+  version: "0.10.0"
   source: frankherchet/skills
 ---
 
@@ -17,7 +17,7 @@ Turn a vague issue into one that can be built without further questions, then ha
 1. Follow `## XP Workflow` in `AGENTS.md`. Most hosts have loaded the file already; read it only if the section is not in your context. If the section does not exist, run `xp-setup` first.
 2. Read the issue, its comments, its epic and milestone, and the code it touches.
 3. Use the default mode from AGENTS.md unless the user asks for another.
-4. Work out a proposed answer for every step first, and write the criteria as if the proposals were accepted. Then, by mode:
+4. Work out a proposed answer for every step first, and write the criteria as if the proposals were accepted. Whenever you ask, load and follow [Ask so the human can answer](references/questions.md): the user must be able to decide without opening the issue. Then, by mode:
    - **Autopilot, the user asked for this refinement in the session:** they are present now and not later. Ask every [human-only question](references/child.md#human-only-questions) in one batch, plus "accept these criteria?" if the kickoff policy is `approve`. Nothing to ask: do not stop.
    - **Autopilot, nobody asked in the session** (scheduled or delegated work): never ask; park the question.
    - **Interview:** ask all open questions in one batch.

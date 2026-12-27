@@ -16,7 +16,7 @@
     },
     {
       "name": "xp",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "description": "Issue-driven XP workflow: GitHub Issues as planner, refinement, TDD, bugfix, ship and retro with requirements traceability.",
       "source": "./plugins/xp",
       "category": "productivity"

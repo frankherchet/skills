@@ -27,6 +27,7 @@ flowchart LR
 ```
 
 1. **Questions come first and together.** The agent answers what it can from code, docs, history and convention. It asks only if none of these settles a question and a wrong guess would be expensive, for example on scope, security, money, user data or anything hard to undo.
+   Each question can be [answered without opening the issue](skills/xp-refine/references/questions.md): what it is about, what happens today, a concrete situation, what each option means for users, and a recommendation.
 2. **Assumptions are visible.** Whatever it decides alone is written down and listed in the report under “Decided without you”.
 3. **Later questions never stop the line.** If one issue needs you after all, it is parked with a proposed answer and the agent moves on to the next eligible issue.
 4. **Autonomy rests on checks, not on trust.** Every criterion has a test, a reviewer who did not write the code approves the exact commit, and CI must be green. Two failed fix rounds after review park the issue.
@@ -40,9 +41,13 @@ An illustrative run with those settings:
 
 1. **You:** “Refine issue #12: export filtered orders as CSV.”
 2. **The agent** reads the code, writes criteria such as `REQ-012.1` (only matching orders) and `REQ-012.2` (no matches produce a header-only file), then asks once:
-   > 1. May support staff export customer email addresses? Proposed: no.
-   > 2. Pre-approval: #12 may change `package.json` and `package-lock.json` to add `papaparse`, because no existing package writes CSV. Proposed: yes.
-   > 3. Retire REQ-005 (“export all orders”), replaced by REQ-012. Proposed: yes.
+   > **Export orders as CSV (#12).** Support staff filter orders and copy them into a spreadsheet by hand, which is slow and causes mistakes. A new button will download the filtered list.
+   >
+   > 1. **Should the file contain customer email addresses?** Staff see them on screen today, but a downloaded file can be passed on.
+   >    - **No (recommended):** personal data stays in the system. To write to a customer, staff open the order.
+   >    - **Yes:** staff can use the file for mailings, but copies with personal data end up on their computers.
+   > 2. **May I add the package `papaparse`?** It writes CSV files correctly even if a field contains commas or quotes; nothing in the project does that yet. It changes `package.json` and `package-lock.json`, which are protected. Proposed: yes.
+   > 3. **May the old “export all orders” button go?** The new export with an empty filter does the same (REQ-012 replaces REQ-005). Proposed: yes.
 3. **You:** “ok”. That accepts every proposal. With nothing to ask, steps 2 and 3 are skipped.
 4. **The agent** builds test-first, opens the PR, has it reviewed independently, waits for CI, merges and closes the issue. You do not type “implement” or “ship”.
 5. **You read the report:**
@@ -388,6 +393,7 @@ Elapsed time runs from claim to finish, not CPU time. Distinguish requested mode
 | A kickoff is still waiting after a reply. | Check that the reply came from a trusted source, addressed an approval packet rather than blockers, and still matches the diff. Confirm the kickoff PR has actually merged before expecting child work. |
 | Two PRs claim the same issue. | Resolve the conflicting closing references on GitHub, then reselect. Do not open a third PR. |
 | The agent still stops after refinement or at every kickoff. | Check `## XP Workflow` in the project's `AGENTS.md`: mode `autopilot` and `"kickoff":"questions"` in `Run options:`. Projects set up before 0.9 need the `xp-setup` update. |
+| You cannot answer a question without opening the issue. | Reply “explain more”; that does not accept the proposal. Since 0.10 questions [bring their context](skills/xp-refine/references/questions.md), so update the plugin if they are still terse. |
 | Every PR waits for you. | The merge policy is `human`. Ask `xp-setup` to change it to `agent`. |
 | A PR with a new package was parked. | The need was not foreseen at the kickoff, or the PR goes beyond the pre-approval. Answer the numbered proposal in the report. |
 | CI looks green but the merge is blocked. | Compare the current head with the reviewed SHA. Check protected paths, required jobs, skip policy, merge policy and branch protection. Never weaken a rule just to merge. |

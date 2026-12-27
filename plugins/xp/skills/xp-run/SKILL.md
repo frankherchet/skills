@@ -2,7 +2,7 @@
 name: xp-run
 description: Deliver an XP scope unattended. Asks open questions once at the kickoff, then builds, reviews and merges with one worker at a time, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog", or after xp-refine.
 metadata:
-  version: "0.9.0"
+  version: "0.10.0"
   source: frankherchet/skills
 ---
 
@@ -22,7 +22,7 @@ Keep looping within the turn. Between workers never ask “shall I continue?”,
 
 1. `claim <runId> <revision> [host]` before each worker. Stop on conflict. Dispatch **only** the returned worker in this worktree. Use `modelRole` for OMP agent selection or `model` as supported by the host. If unavailable or disallowed, omit the override. Without subagents follow the same steps inline, apply the inline review rule and disclose this in the report.
 2. Give the worker its role instruction below, relevant IDs, required evidence or answers, and the expected outcome format only. Include: “Autopilot. Never ask; park instead. Respect project gates. Return a short JSON route with any failed checks, decisions, scope changes or gaps as evidence references. Do not write the checkpoint.” Resolve paths relative to this skill. Load only the reference for that role. Never hand a reviewer the author's context.
-3. Coordinator only: send the verified [outcome](references/checkpoint.md) and [host measurements](references/metrics.md) to `finish <runId> <ticket>`. Add only observed worker and coordinator deltas, actual model, fallback and confirmed switches. For kickoff `kickoff → check` and `answers → check` attach the fresh dependency snapshot. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together, open questions first, and stop until a trusted reply; then recover to `answers` and carry on without another prompt. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
+3. Coordinator only: send the verified [outcome](references/checkpoint.md) and [host measurements](references/metrics.md) to `finish <runId> <ticket>`. Add only observed worker and coordinator deltas, actual model, fallback and confirmed switches. For kickoff `kickoff → check` and `answers → check` attach the fresh dependency snapshot. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together, open questions first with their full briefing, situation and options (never shortened to a title or link, also in a [question tool](../xp-refine/references/questions.md#with-a-question-tool)), and stop until a trusted reply; then recover to `answers` and carry on without another prompt. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
 
 | Role | Worker instruction |
 |---|---|
@@ -34,7 +34,7 @@ Keep looping within the turn. Between workers never ask “shall I continue?”,
 | review | Fresh independent [review](../xp-ship/references/review.md) at the checked head. For kickoff compare with [approved packets](references/approval.md). Map verdict to `approve`, `fix` or `check`. |
 | merge | [Step 4](../xp-ship/references/merge.md) only. Require current independent approval, deterministic evidence check, exact head and branch protection. Never merge under human policy, or protected paths without a verified human pre-approval. |
 | cleanup | After confirmed merge perform only missing [steps 5–6](../xp-ship/references/merge.md), or [kickoff cleanup](references/approval.md) instead. |
-| park | Post the question, evidence and proposed answer once; add the decision label. Return `parked` and the link. Do not start children of parked epics. |
+| park | Post the question, evidence and proposed answer once, [answerable without reading the issue](../xp-refine/references/questions.md); add the decision label. Return `parked` and the link. Do not start children of parked epics. |
 | retro | [Run retro](../xp-retro/references/run.md) once, using the helper's read-only views. |
 | report | [Run report](references/report.md) and ordered gate references. |
 
