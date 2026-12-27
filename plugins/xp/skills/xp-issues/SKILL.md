@@ -2,7 +2,7 @@
 name: xp-issues
 description: Plan and steer work with GitHub Issues. Creates milestones, epics, features, bugs and spikes, triages, reports status, picks up answers to parked questions, and picks and routes the next issue. Use for planning, filing a bug or feature, backlog triage, "what's next" or milestone status.
 metadata:
-  version: "0.7.1"
+  version: "0.8.0"
   source: frankherchet/skills
 ---
 
@@ -71,8 +71,8 @@ Before proposing kickoff approval, run the [dependency preflight](references/gra
 
 ## Rules
 
-- Moving an epic to `status:ready` and closing a milestone are human gates.
+- Closing a milestone is a human gate. Moving an epic to `status:ready` approves its kickoff and follows the project's [kickoff policy](../xp-run/references/options.md#kickoff-policy).
 
 ## Hand-over
 
-End with the hand-over from `## XP Workflow` in AGENTS.md. **Next:** the skill and issue chosen above.
+End with the hand-over from `## XP Workflow` in AGENTS.md. **Next:** the skill and issue chosen above, or `xp-run` for a newly planned epic or milestone.

@@ -6,12 +6,12 @@ Copy everything between the markers into the project's AGENTS.md. Replace `<…>
 ## XP Workflow
 
 GitHub Issues are the single plan. Change project rules here.
-Run options: `{}`
+Run options: `{"kickoff":"<questions | approve>"}`
 
 ### Modes
 Default mode: `<autopilot | interview>`. Use it unless the user asks for another.
 - **Interview:** the user is present. Work out a proposed answer for every open question first, then ask all of them in one batch.
-- **Autopilot:** nobody is watching. Never ask and never wait. Decide what code, docs and issue history can answer, park everything else (see Human gates) and carry on with other work. `xp-run` drives the loop from kickoff to run report.
+- **Autopilot:** nobody is watching. Decide what code, docs and issue history can answer. Ask only at the start, in one batch (refinement or kickoff); after that never ask, park (see Human gates) and carry on. Do the next step instead of suggesting it. `xp-run` drives the loop to the run report.
 - **Headless:** autopilot inside a runner script (a bot). The runner owns git and GitHub: branches, commits, PRs, labels, comments and merges. The skill only changes files in its worktree, reports what the runner should do in the runner's result file, and stops after one skill. Never call `gh`, `git commit` or `git push`.
 
 ### Hand-over
@@ -44,9 +44,8 @@ Standalone skills end with these lines. In `xp-run`, workers return only the ass
 
 ### Human gates
 Only a human decides to:
-- approve a kickoff: goal, scope and criteria of an epic. Approval moves the epic to `status:ready` and its requirements to `accepted`
-- accept criteria the agent wrote outside a kickoff (requirement `draft` → `accepted`)
-- accept an ADR
+- answer questions the agent cannot settle and must not guess
+- with kickoff policy `approve`: approve a kickoff (epic → `status:ready`), agent-written criteria (`draft` → `accepted`) and ADRs. With `questions` the agent accepts them once no such question is open
 - close a milestone
 - set a requirement to `obsolete`
 <additional gates, and "merge a PR" if the merge policy is human>

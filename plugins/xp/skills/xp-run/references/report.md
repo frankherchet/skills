@@ -8,6 +8,7 @@ Use the `retro` view for outcome counts and measured usage through the last comp
 ## Run report
 **Result:** <n> merged, <n> closed without PR, <n> parked
 - #12 Login link — merged PR #31
+**Decided without you:** assumptions from kickoff packets and issues that changed what got built, with links, or "nothing"
 **Waiting on a human:** answer by number; "ok" accepts every proposal
 1. #14 <question> — proposed: <answer>
 2. #15 PR #33 touches `.github/` — proposed: merge

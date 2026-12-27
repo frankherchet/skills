@@ -2,7 +2,7 @@
 name: xp-setup
 description: Set up or update a project for the issue-driven XP workflow. Writes the "## XP Workflow" section into AGENTS.md, creates the labels and adds the requirements file. Use for "set up xp", "configure the workflow", or when another xp-* skill finds no "## XP Workflow" section.
 metadata:
-  version: "0.7.1"
+  version: "0.8.0"
   source: frankherchet/skills
 ---
 
@@ -28,11 +28,11 @@ One batch, not ten questions. Work out a proposed answer for every topic from wh
 4. **Definition of Ready and Done:** the template defaults plus project-specific items. An existing Definition of Done is merged in, not replaced.
 5. **Merge policy:** default `agent`: the agent merges after `xp-ship` passes and an independent review approves, which is what lets `xp-run` go from kickoff to run report. Choose `human` if every PR needs a human review. Ask for the merge command (default `gh pr merge <n> --squash --delete-branch`), and make sure the agent's permission settings allow it. Protected paths an unattended agent never merges: default `.github/`, deployment configuration, dependency manifests and lockfiles. Skipped CI checks: default none are accepted; list a check only if the project already skips it on purpose (for example a path-filtered job), with the exact condition under which skipping is correct. Never invent this policy; if the CI config alone does not show it, leave it at none.
 6. **Human gates:** the fixed gates in the template plus any the user adds, and the trusted accounts whose issue comments count as decisions (default: the account `gh api user --jq .login` returns).
-7. **Default mode:** `autopilot`: a human approves the kickoff and answers the run report, and the loop runs on its own in between. `interview` if the user wants to be asked along the way. Default: `autopilot`.
+7. **Default mode and kickoff policy:** `autopilot`: the human answers open questions at the start and reads the run report, and the loop runs on its own in between. Propose `"kickoff":"questions"` in the run options: the run stops at the start only for questions the agent cannot answer. `"kickoff":"approve"` if a human must approve every kickoff. On an update of a section without a `kickoff` option, offer it and take over the template's Autopilot paragraph and fixed Human gates, keeping project-specific gates; never enable it without the user's yes. `interview` if the user wants to be asked along the way. Default: `autopilot`.
 8. **Architecture:** if the project already describes its architecture (for example in CLAUDE.md or docs), point to that document. Otherwise draft a short overview of components, boundaries and key technologies from the code.
 9. **Existing workflow docs:** if the project describes another workflow for agents, ask whether `## XP Workflow` replaces it. Replaced docs become a short pointer to the section, so agents do not follow two processes.
 10. **Requirements:** file location, and whether to import existing requirements from the README, issues or docs as `draft` entries.
-11. **Run options:** offer the [context strategies and worker model classes](../xp-run/references/options.md). Default `{}` keeps `always` and [host-specific routing](../xp-run/references/routing.md). Use `hostModels` for preferences that differ between hosts. Store overrides as one JSON object on the `Run options:` line; never change global model or host settings.
+11. **Run options:** offer the [context strategies and worker model classes](../xp-run/references/options.md). Leaving out the context and model keys keeps `always` and [host-specific routing](../xp-run/references/routing.md). Use `hostModels` for preferences that differ between hosts. Store overrides as one JSON object on the `Run options:` line; never change global model or host settings.
 
 ## Write
 

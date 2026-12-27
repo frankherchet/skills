@@ -181,6 +181,37 @@ test('kickoff waits for evidence, then follows the same merge gates without clos
   assert.deepEqual(r.call('report').results, []);
 });
 
+test('a kickoff without open questions skips the wait only under the questions policy', t => {
+  const epic = { number: 8, labels: ['type:epic', 'prio:p1', 'status:refining'], dependencies: [], milestone: { number: 7 } };
+  const child = { ...issue(1), dependencies: [], milestone: { number: 7 } };
+  const preflight = { repo: 'org/repo', scope: { milestone: 7 }, issues: [epic, child] };
+  const outcome = { route: 'check', pr: 31, kickoff: { packets: ['#8-packet'], epics: [8] }, preflight };
+  const kickoff = config => {
+    const r = run(t, config);
+    r.step('select', { route: 'kickoff', issue: 8 });
+    const { ticket } = r.claim();
+    return { r, submit: data => r.finish(ticket, data) };
+  };
+  for (const config of [{}, { kickoff: 'approve' }]) {
+    assert.throws(() => kickoff(config).submit(outcome), /human approval/);
+  }
+  const { r, submit } = kickoff({ kickoff: 'questions' });
+  assert.throws(() => submit({ ...outcome, kickoff: undefined }), /kickoff packet/);
+  assert.throws(() => submit({ ...outcome, preflight: undefined }), /dependency snapshot/);
+  assert.throws(() => submit({ ...outcome, preflight: { ...preflight, issues: [epic, { ...child, dependencies: [99] }] } }), /dependency findings/);
+  assert.equal(submit(outcome).next, 'check');
+  r.step('check', { route: 'checked', pr: 31, head });
+  r.step('review', { route: 'approve', head });
+  r.step('merge', { route: 'merged', head });
+  assert.equal(r.step('cleanup', { route: 'merged' }).next, 'select');
+  assert.equal(r.status().kickoff.merged, true);
+
+  const open = kickoff({ kickoff: 'questions' });
+  assert.equal(open.submit({ route: 'wait', pr: 31, kickoff: outcome.kickoff }).next, 'wait');
+  assert.throws(open.r.claim, /not dispatchable/);
+  assert.throws(() => run(t, { kickoff: 'never' }), /kickoff policy/);
+});
+
 test('an epic rechecks the full dependency snapshot before handing off to checks', t => {
   const r = run(t, {}, 'epic:8');
   r.step('select', { route: 'answers', pr: 31, issue: 8, kickoff: { epics: [8], packets: ['#8-packet'] } });

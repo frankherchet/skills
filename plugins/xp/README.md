@@ -1,6 +1,6 @@
 # XP workflow for GitHub Issues
 
-Use XP to take a feature, bug, epic or milestone from a GitHub issue to a reviewed pull request. You decide what to build and which decisions require a human. The agent can handle one step at a time or run a whole scope with `xp-run`.
+Use XP to take a feature, bug, epic or milestone from a GitHub issue to a reviewed pull request. You refine at the start and answer what the agent cannot know; it then builds, reviews, merges and reports by itself. You are **on** the loop, not **in** it.
 
 **First run:** [Get started](#getting-started) · [Workflow overview](#workflow-overview) · [Issue lifecycle](#issue-lifecycle) · [Kickoff and approval](#kickoff-and-approval)
 
@@ -19,7 +19,7 @@ flowchart TD
     Confirm --> Plan[Plan with xp-issues]
     Plan --> Mode{Delegate how much?}
     Mode -->|One step| Interview[Standalone skill in interview mode]
-    Mode -->|Whole scope| Run[Start xp-run]
+    Mode -->|Autopilot| Run[Refine once, xp-run delivers]
 ```
 
 [Installation instructions for all four hosts](../../README.md#install). For example, in OMP:
@@ -33,9 +33,11 @@ Then use these prompts **in your agent**, not in a shell. The rest of this guide
 
 1. **Configure:** “Set up XP here. Show me the detected test and lint commands, trusted accounts and protected paths. Use human merges for now.”
 2. **Plan:** “Plan a milestone called Reporting v1. Create an epic for exporting filtered orders as CSV. Leave scheduled exports out of scope.”
-3. **Run:** “Run the Reporting v1 milestone with `xp-run`. Show me the kickoff before implementation.”
+3. **Run:** “Run the Reporting v1 milestone with `xp-run`. Ask me what you cannot decide, then deliver.”
 
-Review the proposed [project rules](skills/xp-setup/references/agents-section.md). Setup records them under `## XP Workflow` in `AGENTS.md`, maps or creates GitHub labels, and sets up the requirements file and schema. It also identifies the architecture document and where to keep architecture decision records (ADRs). Run `xp-setup` again to change a project rule. **Human merge policy means you review and merge every PR, including the kickoff PR.**
+Review the proposed [project rules](skills/xp-setup/references/agents-section.md). Setup records them under `## XP Workflow` in `AGENTS.md`, maps or creates GitHub labels, and sets up the requirements file and schema. It also identifies the architecture document and where to keep architecture decision records (ADRs). Run `xp-setup` again to change a project rule. **Human merge policy means you review and merge every PR, including the kickoff PR.** For hands-off delivery choose the `agent` merge policy and `"kickoff":"questions"`.
+
+**Upgrading to 0.8:** existing projects keep approving every kickoff until you ask: “Update XP with `xp-setup` and set the kickoff policy to `questions`.”
 
 ## Workflow overview
 
@@ -48,7 +50,7 @@ flowchart TD
     subgraph Run [xp-run: one scope]
         Select{xp-issues: next step?}
         Select -->|Plan or clarify| Refine[xp-refine]
-        Refine -->|Kickoff| Approve[Human approval]
+        Refine -->|Kickoff| Approve[Open questions or approval]
         Approve --> Ship
         Refine --> Select
         Select -->|Ready work| Type{Issue type}
@@ -63,7 +65,7 @@ flowchart TD
     end
 ```
 
-**Choose your entry point.** Ask “What's next in Reporting v1?” for selection only, “Refine issue #12 in interview mode” to answer questions together, or “Run epic #10” to delegate a scope. Standalone skills report the result, outstanding human decisions and the next step. A run groups decisions into the kickoff and final report.
+**Choose your entry point.** Ask “What's next in Reporting v1?” for selection only, “Refine issue #12” to answer its open questions and have it delivered, or “Run epic #10” to delegate a scope. In autopilot, refinement continues into `xp-run` and a build continues into `xp-ship` without another prompt. Say “only refine” or use interview mode to stop after one step. A run groups decisions into the kickoff and final report.
 
 GitHub holds the plan and progress. `docs/requirements.yaml` holds the agreed behavior, not a second backlog. The local checkpoint tells the coordinator where to resume. None of these substitutes for current PR evidence.
 
@@ -100,14 +102,23 @@ stateDiagram-v2
 
 ## Kickoff and approval
 
-For unapproved epics, the agent prepares **one draft PR for the scope** and posts a packet on each epic. Review the actual diff, goals, exclusions, assumptions, proposed answers and dependency findings. Future implementation is not part of this PR.
+The `kickoff` run option decides when a kickoff waits for you:
+
+| `kickoff` | The run waits |
+|---|---|
+| `questions` (proposed by setup) | Only for questions the agent [cannot answer and must not guess](skills/xp-refine/references/child.md#human-only-questions), or unresolved dependency findings. Otherwise it accepts its criteria, records its assumptions and starts building. |
+| `approve` (when the option is absent) | At every kickoff. |
+
+Either way the agent prepares **one draft PR for the scope** and posts a packet on each epic. Review the actual diff, goals, exclusions, assumptions, proposed answers and dependency findings. Future implementation is not part of this PR.
 
 ```mermaid
 flowchart TD
     Draft[Refine children on the kickoff branch] --> Graph{Dependency check clear?}
     Graph -->|No or unknown| Questions[Keep draft and ask for resolutions]
     Questions -->|Update plan and refresh data| Graph
-    Graph -->|Yes| Packet[Show all approval packets and the draft diff]
+    Graph -->|Yes| Need{Open question or policy approve?}
+    Need -->|No| Ship
+    Need -->|Yes| Packet[Show all packets and the draft diff]
     Packet --> Wait[Wait for a trusted reply]
     Wait -->|Changes requested| Draft
     Wait -->|Approved| Verify{Fresh graph and scope still match?}
@@ -120,7 +131,7 @@ flowchart TD
 
 For example, #13 “Export selected columns” can depend on #12. That is a valid order: #12 can start first. If #12 also depends on #13, the cycle must be resolved. The [dependency check](skills/xp-issues/references/graph.md) also flags priority inversions, missing or external blockers, open blockers outside scope, incomplete data and unresolved human decisions. A list of independent issues is not permission to start parallel builds.
 
-A reply to a blockers-only packet resolves questions; it does **not** approve implementation. For an approval packet, reply explicitly, for example: “I approve epic #10 as shown in PR #21, including the proposed empty-export behavior.” If scope changes, review the revised packet. After merge, children that still fail the Definition of Ready remain in refinement. See the [packet format](skills/xp-run/references/kickoff.md) and [approval procedure](skills/xp-run/references/approval.md).
+Under `approve`, a reply to a blockers-only packet resolves questions; it does **not** approve implementation. For an approval packet, reply explicitly, for example: “I approve epic #10 as shown in PR #21, including the proposed empty-export behavior.” If scope changes, review the revised packet. After merge, children that still fail the Definition of Ready remain in refinement. See the [packet format](skills/xp-run/references/kickoff.md) and [approval procedure](skills/xp-run/references/approval.md).
 
 ## Autopilot
 
@@ -145,7 +156,7 @@ sequenceDiagram
         W-->>C: Outcome and references
         C->>S: Finish ticket
         S-->>C: Next, wait or done
-        opt Kickoff approval
+        opt Kickoff question or approval
             C-->>User: Show packets
             User->>C: Reply on scope
             C->>S: Resume at answers
@@ -228,7 +239,7 @@ flowchart TD
     Wait -->|Trusted reply| Kick[Recheck scope and follow kickoff approval]
 ```
 
-People approve kickoff scope, agent-written criteria outside kickoff, ADRs, retiring requirements, milestone closure and any additional project gates. A parked epic holds back its children. A parked default-branch repair stops selection rather than allowing unrelated work to proceed.
+People answer what the agent cannot settle, retire requirements, close milestones and decide any additional project gates. Under `"kickoff":"approve"` they also approve every kickoff, agent-written criteria and ADRs. After the kickoff nothing waits for you: an issue that needs a decision is parked, the rest is delivered. A parked epic holds back its children. A parked default-branch repair stops selection rather than allowing unrelated work to proceed.
 
 Answer the **numbered proposals in the latest report**, for example: “1: use header-only CSV. 2: leave the milestone open. Then run the remaining ready issues.” Use “ok” only if you accept **every** proposal. A decision to merge does not prove a merge happened. See [handling parked issues](skills/xp-issues/references/parked.md).
 

@@ -2,7 +2,7 @@
 name: xp-implement
 description: Build a ready feature issue test-first with one acceptance test per criterion, small steps and reuse before new code. Use for "implement issue 12", "build this feature", "TDD this", or a ready type:feature issue.
 metadata:
-  version: "0.7.1"
+  version: "0.8.0"
   source: frankherchet/skills
 ---
 
@@ -57,4 +57,4 @@ Overbuilding to remove when you refactor: interfaces or base classes with one im
 
 ## Hand-over
 
-End with the hand-over from `## XP Workflow` in AGENTS.md. **Next:** `xp-ship #<n>` once every criterion has a passing test.
+End with the hand-over from `## XP Workflow` in AGENTS.md. **Next:** `xp-ship #<n>` once every criterion has a passing test. In autopilot, unless `xp-run` drives, continue with it in the same turn instead of suggesting it.

@@ -2,7 +2,7 @@
 name: xp-bugfix
 description: Fix a bug so it stays fixed. Reproduce it with a failing test, fix the cause, look for the same mistake elsewhere and name the process gap. Use for bug reports, errors, regressions, "fix issue 12" on a type:bug issue, or a red default branch.
 metadata:
-  version: "0.7.1"
+  version: "0.8.0"
   source: frankherchet/skills
 ---
 
@@ -31,4 +31,4 @@ Steps 2 to 4 follow the same test-first rule as `xp-implement`: no fix without a
 
 ## Hand-over
 
-Comment on the issue: cause, fix, the why-chain and the proposed process change (`xp-retro` collects these). Then end with the hand-over from `## XP Workflow` in AGENTS.md. **Next:** `xp-ship #<n>`.
+Comment on the issue: cause, fix, the why-chain and the proposed process change (`xp-retro` collects these). Then end with the hand-over from `## XP Workflow` in AGENTS.md. **Next:** `xp-ship #<n>`. In autopilot, unless `xp-run` drives, continue with it in the same turn instead of suggesting it.

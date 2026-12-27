@@ -3,8 +3,15 @@
 At `start` pass the optional `Run options` JSON from the trusted project's `## XP Workflow` section as the final argument. Omit it for defaults. Keep the same options through all resumes. Example:
 
 ```json
-{"strategy":"adaptive","threshold":70,"workers":{"fix":"strong","merge":"standard"}}
+{"kickoff":"questions","strategy":"adaptive","threshold":70,"workers":{"fix":"strong","merge":"standard"}}
 ```
+
+## Kickoff policy
+
+- `"kickoff":"approve"` (default when absent): a human approves every kickoff, and accepts agent-written criteria and ADRs.
+- `"kickoff":"questions"`: the run stops only for [human-only questions](../../xp-refine/references/child.md#human-only-questions). Without one, the agent accepts the criteria and ADRs, records its assumptions in the packet and goes on. Answers to the questions are the approval.
+
+Only the project's run options or the user in this session choose the policy; never switch it to get past a wait. It does not relax merge policy, protected paths, review, checks or other project gates.
 
 ## Context policy
 

@@ -5,7 +5,7 @@ Run `node "<installed xp-run>/scripts/state.cjs" <command>` in the target worktr
 ## Start and dispatch
 
 - `status` → `null` or the run ID, revision, repository, scope, next role, active work, kickoff and busy flag. Match the repo and requested scope. Never resume on the strength of a note alone. For an existing 0.5 checkpoint without an ID, first stop the old coordinator, verify GitHub and use `adopt owner/repo 'milestone:7'` with the exact saved repo and scope. Check pending work before any dispatch.
-- `start owner/repo 'milestone:7'` (or `epic:12`, `ready`) → a new run ID and revision. Optional final argument: the project's [run options](options.md) as JSON. No new run before `done`. Resolve numbered replies using `report` before starting another run; completed state is archived as `<runId>.json`.
+- `start owner/repo 'milestone:7'` (or `epic:12`, `issue:12,13`, `ready`) → a new run ID and revision. Optional final argument: the project's [run options](options.md) as JSON. No new run before `done`. Resolve numbered replies using `report` before starting another run; completed state is archived as `<runId>.json`.
 - `claim <runId> <revision> [host]` → the only live worker ticket, worker, tier and [routing preference](routing.md) (`modelRole` or `model`, both null for host defaults). Use **the revision just received**, never guess it. Only a successful claim permits dispatch. Stop a competing coordinator on a busy, stale or locked result. Never launch another worker on a rejected command. Neither `wait` nor `done` permits dispatch.
 - `finish <runId> <ticket>` → the next role and revision, possibly a context signal. Use the exact worker outcome below. One ticket completes once. A failed validation writes nothing: correct the input, don't rerun the worker. After an uncertain response inspect `status` before acting. Never replay a retained signal.
 
@@ -16,7 +16,7 @@ Every reply is a JSON object with `route`. Keep issue/PR numbers numeric. Attach
 | Worker | `finish` input |
 |---|---|
 | select | `{"route":"build","issue":12}` or `refine`, `check` or `cleanup` (include `pr` for the latter two); add `repair:true` for the red-branch repair. `select` after triage or filing the repair. `end` when blocked or exhausted. For kickoff name one representative epic as `issue`; `kickoff` to prepare, `wait` or `answers` for existing packets with `pr` and `kickoff:{epics,packets}`. |
-| kickoff / answers | `wait` with `pr` and `kickoff:{epics,packets}` (IDs and links). Answers may instead return `check` after applying trusted decisions. |
+| kickoff / answers | `wait` with `pr` and `kickoff:{epics,packets}` (IDs and links). Answers may instead return `check` after applying trusted decisions. Kickoff may return `check` with the same fields only under the kickoff policy `questions`; the helper rejects it otherwise. |
 | refine | `ready` to reselect, `closed` for a completed spike. |
 | build / check / fix | `{"route":"checked","pr":31,"head":"<sha>"}` after checks; include `human:true` under human merge policy. |
 | review | `approve` with the reviewed `head`, `fix` with `head` and a `findings` link, or `check` on drift. Two fix rounds maximum; further findings route to `park`. |
@@ -29,7 +29,7 @@ Every reply is a JSON object with `route`. Keep issue/PR numbers numeric. Attach
 
 ## Kickoff preflight
 
-For `answers → check` the coordinator must attach the **input** to the [dependency preflight](../../xp-issues/references/graph.md), not a worker's verdict. Collect it fresh for the correct `repo` with `graph:true`, including the representative epic and all packet epics and children. Use the run's numeric `scope.milestone` alone for a milestone, or `scope.issues` including the epic itself for an epic. Include `dependencies` arrays even when empty. Reconcile plan-only edges first. Keep both JSON files private and outside the checkout. From the worktree, use absolute paths to the outcome, snapshot and installed helper:
+For `answers → check` and `kickoff → check` the coordinator must attach the **input** to the [dependency preflight](../../xp-issues/references/graph.md), not a worker's verdict. Collect it fresh for the correct `repo` with `graph:true`, including the representative epic and all packet epics and children. Use the run's numeric `scope.milestone` alone for a milestone, or `scope.issues` including the epic itself for an epic. Include `dependencies` arrays even when empty. Reconcile plan-only edges first. Keep both JSON files private and outside the checkout. From the worktree, use absolute paths to the outcome, snapshot and installed helper:
 
 ```bash
 node -e 'const fs=require("node:fs"), read=p=>JSON.parse(fs.readFileSync(p)); console.log(JSON.stringify({...read(process.argv[1]),preflight:read(process.argv[2])}))' "$outcome" "$snapshot" | node "$helper" finish "$runId" "$ticket"

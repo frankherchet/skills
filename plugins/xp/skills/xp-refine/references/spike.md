@@ -27,5 +27,5 @@ For `type:spike` or an open technical question:
    ## Consequences
    ```
    The verdict follows the criteria as approved. A cause that existing evidence (logs, earlier reports, code reading) only suggests is unproven: write it as a hypothesis and name the experiment that would test it, until a measurement isolates it. If a criterion is inconclusive or a contradiction is unresolved, the ADR says so and does not decide on it.
-5. Accepting the ADR is a human decision: in a kickoff it is part of the approval, otherwise park the spike. Afterwards, update the issues that depend on it and close the spike.
+5. Accepting the ADR follows the kickoff policy. Under `approve` it is a human decision: in a kickoff it is part of the approval, otherwise park the spike. Under `questions` accept it yourself if every criterion has a clear verdict and the decision raises no [human-only question](child.md#human-only-questions); otherwise park the spike. Afterwards, update the issues that depend on it and close the spike.
 6. Link files in issue and PR comments on the default branch (`blob/<default>/<path>`), never on the spike branch: it is deleted on merge. If the file is not on the default branch yet, name the path without a link or comment after the merge.

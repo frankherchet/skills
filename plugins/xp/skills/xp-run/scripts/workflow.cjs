@@ -30,9 +30,10 @@ function validateModels(mapping) {
 
 function configure(options = {}) {
   requireValue(options && typeof options === 'object' && !Array.isArray(options) &&
-    Object.keys(options).every(key => ['strategy', 'threshold', 'workers', 'models', 'hostModels'].includes(key)), 'Invalid run options');
-  const { strategy = 'always', threshold = 70, workers = {}, models = {}, hostModels = {} } = options;
+    Object.keys(options).every(key => ['strategy', 'threshold', 'kickoff', 'workers', 'models', 'hostModels'].includes(key)), 'Invalid run options');
+  const { strategy = 'always', threshold = 70, kickoff = 'approve', workers = {}, models = {}, hostModels = {} } = options;
   requireValue(['always', 'adaptive', 'native'].includes(strategy), 'Unknown context strategy');
+  requireValue(['approve', 'questions'].includes(kickoff), 'Unknown kickoff policy');
   requireValue(Number.isFinite(threshold) && threshold > 0 && threshold <= 100, 'Expected a threshold in (0,100]');
   for (const [worker, tier] of Object.entries(workers)) {
     requireValue(Object.hasOwn(roles, worker) && tiers.has(tier), 'Unknown worker or model class');
@@ -43,7 +44,7 @@ function configure(options = {}) {
     requireValue(Object.hasOwn(hostDefaults, host), 'Unknown model host');
     validateModels(mapping);
   }
-  return { strategy, threshold, workers, models, hostModels };
+  return { strategy, threshold, kickoff, workers, models, hostModels };
 }
 
 function start(repo, scope, config) {
@@ -163,7 +164,14 @@ function transition(state, data) {
         state.next = 'wait';
         return;
       }
-      if (state.next === 'answers' && route === 'check') {
+      if (route === 'check') {
+        if (state.next === 'kickoff') {
+          // Only the project's own policy lets a kickoff without open questions skip the human.
+          requireValue(state.config.kickoff === 'questions', 'Kickoff needs human approval');
+          requireValue(number(pr) && data.kickoff?.packets?.length, 'Missing kickoff packet');
+          state.kickoff = { ...data.kickoff, pr };
+          active.pr = pr;
+        }
         checkKickoff(state, data.preflight);
         state.next = 'check';
         return;

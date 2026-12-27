@@ -1,26 +1,28 @@
 ---
 name: xp-run
-description: Run or resume an unattended XP scope with an approved kickoff, one worker at a time, independent review, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog".
+description: Deliver an XP scope unattended. Asks open questions once at the kickoff, then builds, reviews and merges with one worker at a time, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog", or after xp-refine.
 metadata:
-  version: "0.7.1"
+  version: "0.8.0"
   source: frankherchet/skills
 ---
 
 # xp-run
 
-Orchestrate, don't implement. Use autopilot and `## XP Workflow` in AGENTS.md (`xp-setup` if missing). A human approves the kickoff and answers the final report. In headless mode the external runner owns Git, GitHub, checkpoints and context switches; return one requested step at a time.
+Orchestrate, don't implement. Use autopilot and `## XP Workflow` in AGENTS.md (`xp-setup` if missing). The human is on the loop, not in it: they answer the kickoff's open questions and read the final report. Under the [kickoff policy](references/options.md#kickoff-policy) `questions` a kickoff without open questions goes ahead by itself; under `approve` (the default) a human approves every kickoff. In headless mode the external runner owns Git, GitHub, checkpoints and context switches; return one requested step at a time.
 
 ## Start or resume
 
-Run `node "<this skill directory>/scripts/state.cjs" status` in this worktree first. Follow the [checkpoint protocol](references/checkpoint.md). Start only a requested new scope (named epic, milestone or all ready issues) with the project's [run options](references/options.md). For an existing run, verify the scope and reconcile read-only with [GitHub](references/select.md) before resuming. Never replace unfinished work, steal a running ticket or trust a checkpoint as approval. Apply new trusted replies once, using the previous report's numbered gates before starting another run.
+Run `node "<this skill directory>/scripts/state.cjs" status` in this worktree first. Follow the [checkpoint protocol](references/checkpoint.md). Start only a requested new scope (named epic, milestone, issues or all ready issues) with the project's [run options](references/options.md). For an existing run, verify the scope and reconcile read-only with [GitHub](references/select.md) before resuming. Never replace unfinished work, steal a running ticket or trust a checkpoint as approval. Apply new trusted replies once, using the previous report's numbered gates before starting another run.
 
 Load [worker model routing](references/routing.md) once at startup or resume. Identify this session's host (`omp`, `claude`, `codex` or `copilot`); omit the host argument if unknown. Do not infer the host from the model provider.
 
 ## Dispatch loop
 
+Keep looping within the turn. Between workers never ask “shall I continue?”, never offer the next step and never end the turn with a progress summary. Only `wait`, `done`, a conflict or a context switch stops the loop.
+
 1. `claim <runId> <revision> [host]` before each worker. Stop on conflict. Dispatch **only** the returned worker in this worktree. Use `modelRole` for OMP agent selection or `model` as supported by the host. If unavailable or disallowed, omit the override. Without subagents follow the same steps inline, apply the inline review rule and disclose this in the report.
 2. Give the worker its role instruction below, relevant IDs, required evidence or answers, and the expected outcome format only. Include: “Autopilot. Never ask; park instead. Respect project gates. Return a short JSON route with any failed checks, decisions, scope changes or gaps as evidence references. Do not write the checkpoint.” Resolve paths relative to this skill. Load only the reference for that role. Never hand a reviewer the author's context.
-3. Coordinator only: send the verified [outcome](references/checkpoint.md) and [host measurements](references/metrics.md) to `finish <runId> <ticket>`. Add only observed worker and coordinator deltas, actual model, fallback and confirmed switches. For kickoff `answers → check` attach the fresh dependency snapshot. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together and stop until trusted approval. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
+3. Coordinator only: send the verified [outcome](references/checkpoint.md) and [host measurements](references/metrics.md) to `finish <runId> <ticket>`. Add only observed worker and coordinator deltas, actual model, fallback and confirmed switches. For kickoff `kickoff → check` and `answers → check` attach the fresh dependency snapshot. Handle a context signal before claiming again. Follow the returned `next`, not a worker's suggestion. At `wait` show all packets together, open questions first, and stop until a trusted reply; then recover to `answers` and carry on without another prompt. At `done` show the report unchanged, then stop. Never replay a worker just because its reply or a write acknowledgement was lost.
 
 | Role | Worker instruction |
 |---|---|

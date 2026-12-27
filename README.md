@@ -7,7 +7,7 @@ Personal skills, plugins and agents that work in **OMP**, **Claude Code**, **Ope
 | Plugin | What it does |
 |---|---|
 | [memento](plugins/memento/skills/memento/SKILL.md) | Agents keep short project memos in `.memento/`. At the start of every new session they get the memo index and are reminded to write memos for anything worth remembering across sessions. |
-| [xp](plugins/xp/README.md) | Issue-driven XP workflow: kickoff approval, autonomous issue-by-issue implementation and independent review, requirements traceability, and a run report. |
+| [xp](plugins/xp/README.md) | Issue-driven XP workflow: one refinement up front, then autonomous issue-by-issue implementation and independent review, requirements traceability, and a run report. |
 
 ## Install
 
@@ -84,9 +84,9 @@ Follow a milestone from planning to release, see where a human decides, and lear
 | Skill | Job |
 |---|---|
 | `xp-setup` | Once per project: configures the `## XP Workflow` section in AGENTS.md, creates labels, and adds the requirements file and its schema |
-| `xp-run` | Runs or resumes a scope with fresh workers, local checkpoints, independent review and a run report |
+| `xp-run` | Delivers a scope unattended after one round of questions at the start, with fresh workers, local checkpoints, independent review and a run report |
 | `xp-issues` | Plans milestones, epics and issues at the right goal level, triages, reports status, picks the next issue (a red default branch always comes first) |
-| `xp-refine` | Makes an issue ready: interests, failure conditions, then criteria; goal maps for epics; spikes that dry-run their criteria first and end in an ADR with measurements, verdict and uncertainty kept apart |
+| `xp-refine` | Makes an issue ready and, in autopilot, has it delivered: interests, failure conditions, then criteria; goal maps for epics; spikes that dry-run their criteria first and end in an ADR with measurements, verdict and uncertainty kept apart |
 | `xp-implement` | Builds a feature test-first: an acceptance test per criterion, optional small unit-test steps, and reuse before new code |
 | `xp-bugfix` | Reproduces a bug with a test, fixes the cause, looks for the same mistake elsewhere, names the process gap |
 | `xp-ship` | Checks readiness to merge, opens the PR, obtains an independent review for agent merges, verifies CI on the exact PR head (skipped checks only under an explicit project policy), and handles protected paths and release notes |
