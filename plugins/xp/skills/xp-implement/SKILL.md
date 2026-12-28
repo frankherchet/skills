@@ -33,7 +33,9 @@ For the next criterion `REQ-NNN.N`:
 4. **Refactor.** Remove duplication and overbuilding, improve names, keep the tests green. No new behavior.
 5. Run the test files you touched and commit: `git commit -m "<what> (Refs #<n>, REQ-NNN.N)"`.
 
-After the last criterion, run the full suite once. `xp-ship` does not repeat it for the same commit.
+Order checks from cheapest to most expensive: build, types, lint and format first. A long acceptance, emulator or hardware run comes last, and only once the cheap checks are green. After a code fix, repeat the cheap checks before the long run.
+
+After the last criterion, run the cheap checks, then the full suite once. `xp-ship` does not repeat it for the same commit.
 
 ## Reuse before you write
 
