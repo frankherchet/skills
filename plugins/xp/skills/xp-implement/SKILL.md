@@ -2,7 +2,7 @@
 name: xp-implement
 description: Build a ready feature issue test-first with one acceptance test per criterion, small steps and reuse before new code. Use for "implement issue 12", "build this feature", "TDD this", or a ready type:feature issue.
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
   source: frankherchet/skills
 ---
 
@@ -21,6 +21,8 @@ Build exactly what the criteria ask for, test first, with as little new code as 
 5. Read the code the issue touches and follow one real request or call through it. Knowing where a change belongs matters more than how small it is.
 
 ## Build one criterion at a time
+
+Before the first test of persisted state or of an operation that can destroy data, compare the criteria with the [entry points, user answers and combinations](../xp-refine/references/child.md) that `xp-refine` lists, now that you know the code. Each one needs a criterion or a recorded reason why it does not apply. If one is missing, add it through `xp-refine` before you build that path.
 
 For the next criterion `REQ-NNN.N`:
 

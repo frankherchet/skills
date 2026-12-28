@@ -2,7 +2,7 @@
 name: xp-run
 description: Deliver an XP scope unattended. Asks open questions once at the kickoff, then builds, reviews and merges with one worker at a time, safe checkpoints and a run report. Use for "run the milestone", "kick off this epic", "autopilot", "resume the run", "work through the backlog", or after xp-refine.
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
   source: frankherchet/skills
 ---
 
