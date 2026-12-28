@@ -2,7 +2,7 @@
 
 Fetch the default branch (`git fetch origin <default>`) and work on the issue’s branch. In this order. At the first failure, fix it or send it back to `xp-implement` or `xp-bugfix`, then start again. After 3 failed attempts at the same check, park the issue.
 
-1. **Tests.** Full suite and lint command from AGENTS.md; everything passes. If the full suite already passed on this exact commit in this context, do not run it again; still run lint unless it too already passed on this commit.
+1. **Lint and tests.** Cheapest first: build, type checks, lint and format, then the full suite from AGENTS.md, with long acceptance, emulator or hardware runs last. Everything passes. Start a long run only once the cheap checks are green, also after a fix. If the full suite already passed on this exact commit in this context, do not run it again; still run lint unless it too already passed on this commit.
 2. **Traceability.** Every criterion in the issue's `Requirements:` line has at least one test that names it:
    ```bash
    for id in REQ-012.1 REQ-012.2; do grep -rqF "$id" <test dirs> && echo "ok $id" || echo "MISSING $id"; done

@@ -2,7 +2,7 @@
 name: xp-implement
 description: Build a ready feature issue test-first with one acceptance test per criterion, small steps and reuse before new code. Use for "implement issue 12", "build this feature", "TDD this", or a ready type:feature issue.
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
   source: frankherchet/skills
 ---
 
@@ -22,6 +22,8 @@ Build exactly what the criteria ask for, test first, with as little new code as 
 
 ## Build one criterion at a time
 
+Before the first test of persisted state or of an operation that can destroy data, compare the criteria with the [entry points, user answers and combinations](../xp-refine/references/child.md) that `xp-refine` lists, now that you know the code. Each one needs a criterion or a recorded reason why it does not apply. If one is missing, add it through `xp-refine` before you build that path.
+
 For the next criterion `REQ-NNN.N`:
 
 1. **Acceptance test.** Write one test at the level a user or caller sees: an HTTP request, a CLI call, a public API, or a UI test if the project has them. The criterion ID goes into the test name, or into a comment right above it if names cannot hold it:
@@ -31,7 +33,9 @@ For the next criterion `REQ-NNN.N`:
 4. **Refactor.** Remove duplication and overbuilding, improve names, keep the tests green. No new behavior.
 5. Run the test files you touched and commit: `git commit -m "<what> (Refs #<n>, REQ-NNN.N)"`.
 
-After the last criterion, run the full suite once. `xp-ship` does not repeat it for the same commit.
+Order checks from cheapest to most expensive: build, types, lint and format first. A long acceptance, emulator or hardware run comes last, and only once the cheap checks are green. After a code fix, repeat the cheap checks before the long run.
+
+After the last criterion, run the cheap checks, then the full suite once. `xp-ship` does not repeat it for the same commit.
 
 ## Reuse before you write
 
